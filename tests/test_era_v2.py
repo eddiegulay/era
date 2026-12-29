@@ -229,5 +229,111 @@ for i, loss in enumerate(losses, 1):
         self.assertEqual(H["supported_regularization"](patched, flags)[::2], list(flags))
 
 
+def load_cell9():
+    nb = json.loads(NOTEBOOK.read_text(encoding="utf-8"))
+    src = "".join(nb["cells"][9]["source"])
+    ns = {"Path": Path, "TEMP_DIR": Path("/nonexistent/temp"), "WORK_DIR": Path("/nonexistent") , "RELEASE_DIR": Path("/nonexistent/release_sw")}
+    # Define everything except the final execution of the stage.
+    exec(compile(src.replace("EVAL_OK = run_eval_stage()", "EVAL_OK = None"), str(NOTEBOOK), "exec"), ns)
+    return src, ns
+
+
+class EraV2EvalStageTests(unittest.TestCase):
+    CLEAN_CPP = (
+        'bool front_end_has(const std::string & iso) {\n'
+        '    static const char * const langs[] = {"en", "fr", "de", "es", "pt", "ko", "it",\n'
+        '#ifdef NEUTTS_HAVE_CHINESE\n'
+        '                                         "zh",\n'
+        '#endif\n'
+        '}\n'
+        '        if (!front_end_has(iso) || !mtts_engine_supports_language(engine, iso.c_str())) {\n'
+        '            if (counted) telemetry::unsupported_language(iso);\n'
+        '            return fail(NEUTTS_ERR_UNSUPPORTED_LANGUAGE, "unsupported language: " + std::string(language ? language : ""));\n'
+        '        }\n'
+        '        if (iso == "ja") {\n'
+    )
+    GOOD_LITERAL = 'find_first_not_of(" \\t\\r\\n")'
+    V1_BROKEN_LITERAL = 'find_first_not_of(" \t\r\n")'
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.src, self.ns = load_cell9()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def read_exact(self, path):
+        with open(path, encoding="utf-8", newline="") as f:
+            return f.read()
+
+    def check_literal(self, path):
+        text = self.read_exact(path)
+        line = next(l for l in text.split("\n") if "find_first_not_of" in l)
+        # The C++ literal must hold backslash escapes and stay on one line.
+        self.assertIn(self.GOOD_LITERAL, line)
+        self.assertEqual(line.count('"'), 2)
+        self.assertNotIn(self.V1_BROKEN_LITERAL, text)
+        self.assertIn('"sw"', text)
+        self.assertIn('if (iso == "sw")', text)
+        return text
+
+    def test_inline_patch_writes_valid_cpp_literal(self):
+        cpp = self.root / "neutts.cpp"
+        cpp.write_text(self.CLEAN_CPP)
+        self.assertEqual(self.ns["patch_swahili_runtime"](cpp), ["langs[]", "sw passthrough"])
+        text = self.check_literal(cpp)
+        self.assertEqual(self.ns["patch_swahili_runtime"](cpp), [])
+        self.assertEqual(self.check_literal(cpp), text)
+
+    def test_inline_patch_repairs_v1_broken_literal(self):
+        cpp = self.root / "neutts.cpp"
+        cpp.write_text(self.CLEAN_CPP)
+        self.ns["patch_swahili_runtime"](cpp)
+        good = self.check_literal(cpp)
+        broken = good.replace(self.GOOD_LITERAL, self.V1_BROKEN_LITERAL)
+        self.assertNotEqual(broken, good)
+        with open(cpp, "w", encoding="utf-8", newline="") as f:
+            f.write(broken)
+        self.assertIn("repaired broken string literal", self.ns["patch_swahili_runtime"](cpp))
+        self.assertEqual(self.check_literal(cpp), good)
+
+    def test_repo_patch_file_is_valid(self):
+        patch = (ROOT / "patches" / "neutts-swahili.patch").read_bytes()
+        self.assertIn(b'find_first_not_of(" \\t\\r\\n")', patch)
+        self.assertNotIn(b"\r", patch)
+
+    def test_eval_failure_is_not_raised_and_is_logged(self):
+        failed = self.root / "eval_FAILED.txt"
+
+        def boom():
+            raise RuntimeError("Building wheel for neutts failed")
+
+        self.assertFalse(self.ns["run_eval_stage"](boom, failed))
+        text = failed.read_text()
+        self.assertIn("RuntimeError: Building wheel for neutts failed", text)
+        self.assertIn("Traceback", text)
+
+    def test_eval_success_clears_stale_failure_file(self):
+        failed = self.root / "eval_FAILED.txt"
+        failed.write_text("old")
+        self.assertTrue(self.ns["run_eval_stage"](lambda: ["a.wav"], failed))
+        self.assertFalse(failed.exists())
+
+    def test_cell9_runs_stage_only_through_wrapper(self):
+        self.assertIn("EVAL_OK = run_eval_stage()", self.src)
+        self.assertNotIn('"-w", str(WHEELS_DIR), str(NEUTTS_SRC)', self.src)
+        self.assertIn("pip wheel (build isolation)", self.src)
+        # Release export (cell 8) comes before the eval stage (cell 9).
+        nb = json.loads(NOTEBOOK.read_text(encoding="utf-8"))
+        self.assertIn("Best-Checkpoint Q8_0 GGUF Export", "".join(nb["cells"][8]["source"]))
+
+    def test_logged_command_records_failure_output(self):
+        log = self.root / "build.log"
+        code = self.ns["run_logged"]([sys.executable, "-c", "import sys; print('cmake error here'); sys.exit(3)"], log)
+        self.assertEqual(code, 3)
+        self.assertIn("cmake error here", log.read_text())
+
+
 if __name__ == "__main__":
     unittest.main()

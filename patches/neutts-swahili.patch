@@ -9,15 +9,14 @@
  #ifdef NEUTTS_HAVE_CHINESE
                                           "zh",
  #endif
-@@ -167,6 +167,14 @@
+@@ -167,6 +167,13 @@
          if (!front_end_has(iso) || !mtts_engine_supports_language(engine, iso.c_str())) {
              if (counted) telemetry::unsupported_language(iso);
              return fail(NEUTTS_ERR_UNSUPPORTED_LANGUAGE, "unsupported language: " + std::string(language ? language : ""));
 +        }
 +        if (iso == "sw") {
 +            *out = text;
-+            if (out->find_first_not_of(" 	
-+") == std::string::npos) {
++            if (out->find_first_not_of(" \t\r\n") == std::string::npos) {
 +                return fail(NEUTTS_ERR_INVALID_ARG, "nothing to say in the text");
 +            }
 +            return NEUTTS_OK;
