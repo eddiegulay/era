@@ -102,3 +102,129 @@ def test_v4_notebook_has_interrupt_safety_and_hard_prompts():
     assert "evaluate_silence_rate_v4" in c9
     assert "Baada ya muda Kutingisha shingo huongozana na kuimba" in c9
     assert "Lengo la msingi la mwanafunzi" in c9
+
+
+def test_dehiss_reduces_gap_hiss_and_preserves_speech_and_sibilants():
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import era_tts
+
+    sr = 24000
+    rng = np.random.default_rng(0)
+    t = np.arange(int(sr * 0.6)) / sr
+    vowel = (0.4 * np.sin(2 * np.pi * 180 * t)).astype(np.float32)
+    # sibilant: band-limited noise around 6 kHz, quieter than the vowel but speech-like
+    noise = rng.standard_normal(int(sr * 0.12)).astype(np.float32)
+    spec = np.fft.rfft(noise)
+    freqs = np.fft.rfftfreq(len(noise), 1 / sr)
+    spec[(freqs < 5000) | (freqs > 7500)] = 0
+    sib = np.fft.irfft(spec, n=len(noise)).astype(np.float32)
+    sib *= 0.08 / (np.max(np.abs(sib)) + 1e-9)
+    gap = (0.003 * rng.standard_normal(int(sr * 0.35))).astype(np.float32)
+    gspec = np.fft.rfft(gap)
+    gf = np.fft.rfftfreq(len(gap), 1 / sr)
+    gspec[gf > 4500] *= 0.6
+    gap = np.fft.irfft(gspec, n=len(gap)).astype(np.float32)
+    wav = np.concatenate([vowel, gap, sib, vowel * 0.8, gap, vowel * 0.6])
+    out = era_tts.dehiss(wav, sr)
+    assert out.shape == wav.shape
+
+    def frames(x):
+        fl, hop = 480, 480
+        n = 1 + (len(x) - fl) // hop
+        idx = np.arange(fl)[None, :] + hop * np.arange(n)[:, None]
+        fr = x[idx].astype(np.float64) * np.hanning(fl)
+        p = np.abs(np.fft.rfft(fr, axis=1)) ** 2
+        f = np.fft.rfftfreq(fl, 1 / sr)
+        e = p.sum(1)
+        db = 10 * np.log10(e + 1e-20)
+        rel = db - db.max()
+        return rel, e, p, f
+
+    rel, e, p, f = frames(wav)
+    rel2, e2, p2, _ = frames(out)
+    n = min(len(rel), len(rel2))
+    gap_m = (rel[:n] <= -30) & (rel[:n] >= -60) 
+    assert gap_m.any()
+    hf_before = np.mean(p[:n][gap_m][:, f > 4000].sum(1) / e[:n][gap_m])
+    hf_after = np.mean(p2[:n][gap_m][:, f > 4000].sum(1) / np.maximum(e2[:n][gap_m], 1e-20))
+    assert hf_after < hf_before * 0.7
+    assert 10 * np.log10(e2[:n][gap_m].mean() + 1e-20) < 10 * np.log10(e[:n][gap_m].mean() + 1e-20) - 1.0
+
+    speech = rel[:n] > -20
+    sb = p[:n][speech].sum(0)
+    sa = p2[:n][speech].sum(0)
+    band = (f >= 80) & (f <= 8000)
+    delta = 10 * np.log10((sa[band] / sa.sum() + 1e-20) / (sb[band] / sb.sum() + 1e-20))
+    assert float(np.max(np.abs(delta))) < 0.5
+
+    # sibilant segment energy above 4 kHz should stay close
+    s0 = int(sr * 0.95)
+    s1 = int(sr * 1.07)
+    def hf_energy(x):
+        seg = x[s0:s1].astype(np.float64)
+        sp = np.abs(np.fft.rfft(seg * np.hanning(len(seg)))) ** 2
+        ff = np.fft.rfftfreq(len(seg), 1 / sr)
+        return sp[ff > 4000].sum()
+    assert hf_energy(out) > 0.7 * hf_energy(wav)
+
+
+def test_v4_noise_floor_filter_drops_hissy_gaps(tmp_path):
+    src = cell_source(3)
+    marker = "# === Era v4 Data Cleaning:"
+    clean_part = marker + src.split(marker, 1)[1].split("CLEAN_WAV_DIR =", 1)[0]
+    ns = {
+        "EDGE_TRIM_PAD_S": 0.12,
+        "INTERNAL_PAUSE_TRIG_S": 0.35,
+        "MAX_INTERNAL_PAUSE_S": 0.30,
+        "MIN_ACTIVE_RATE": 3.2,
+        "MAX_ACTIVE_RATE": 8.0,
+        "MAX_SILENCE_FRAC": 0.35,
+        "MIN_CLIP_DUR_S": 1.2,
+        "MAX_CLIP_DUR_S": 12.0,
+        "MAX_CLIPS_PER_SPEAKER": 2,
+        "DROP_SPEAKER_MIN_CLIPS": 10,
+        "DROP_SPEAKER_MIN_MED_RATE": 3.3,
+        "DROP_SPEAKER_MAX_MED_SIL": 0.30,
+        "json": json,
+        "Path": Path,
+    }
+    exec(clean_part, ns)
+    assert "NOISE_GAP_HF_MAX" in ns and "gap_noise_metrics" in ns
+
+    sr = 24000
+    rng = np.random.default_rng(1)
+    t = np.arange(int(sr * 0.7)) / sr
+    tone = (0.3 * np.sin(2 * np.pi * 200 * t)).astype(np.float32)
+    def band_noise(n, lo, hi, rms):
+        z = rng.standard_normal(n).astype(np.float32)
+        spec = np.fft.rfft(z)
+        ff = np.fft.rfftfreq(n, 1 / sr)
+        spec[(ff < lo) | (ff > hi)] = 0
+        z = np.fft.irfft(spec, n=n).astype(np.float32)
+        return z * (rms / (np.sqrt(np.mean(z ** 2)) + 1e-9))
+
+    quiet = band_noise(int(sr * 0.4), 80, 800, 0.004)
+    clean = np.concatenate([tone, quiet, tone])
+    hiss = band_noise(int(sr * 0.4), 5000, 9000, 0.004)
+    noisy = np.concatenate([tone, hiss, tone])
+
+    lc, hc, nc = ns["gap_noise_metrics"](clean, sr)
+    ln, hn, nn = ns["gap_noise_metrics"](noisy, sr)
+    assert nn > 0 and nc > 0
+    assert hn > hc
+    assert not ns["is_noisy_gap_floor"](lc, hc, nc)
+    assert ns["is_noisy_gap_floor"](ln, hn, nn)
+
+    manifest = tmp_path / "train.jsonl"
+    rows = []
+    for i, wav in enumerate([clean, noisy]):
+        wp = tmp_path / f"c{i}.wav"
+        sf.write(str(wp), wav, sr, subtype="PCM_16")
+        rows.append({"id": f"c{i}", "audio_path": str(wp), "text": "habari za leo karibu", "speaker_id": f"s{i}", "source": "test"})
+    manifest.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    stats = ns["clean_manifest_for_v4"](str(manifest), tmp_path / "cleaned", filter_outliers=True)
+    assert stats["dropped_noise_floor"] >= 1
+    kept = [json.loads(l) for l in manifest.read_text().splitlines() if l.strip()]
+    assert len(kept) == 1
+    assert kept[0]["id"] == "c0"

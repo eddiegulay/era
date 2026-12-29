@@ -185,6 +185,91 @@ def prepare_release_dir(release: Path, apply_fixed: bool, stack) -> tuple[Path, 
     return tmp, read_gguf_settings(tmp / "neutts-backbone-q8_0.gguf")
 
 
+
+def dehiss(wav, sample_rate: int = SAMPLE_RATE):
+    """Smoothly clean screechy high-frequency energy out of low-energy gaps.
+
+    Gap frames are detected relative to the clip's peak 20 ms frame. A downward
+    expander plus a high shelf above ~4 kHz is applied only to those frames.
+    The gap amount rises slowly (~70 ms) so word tails are not chopped, and
+    falls quickly (~8 ms) when speech returns. Frames whose energy is dominated
+    by >4 kHz content are treated as sibilants (s, sh, z, f) and left alone.
+    """
+    import numpy as np
+    from scipy.signal import istft, stft
+
+    x = np.asarray(wav, dtype=np.float32)
+    if x.ndim > 1:
+        x = x.mean(axis=1)
+    if len(x) < 512:
+        return x
+
+    n_fft = 512
+    hop = 128
+    freqs, _, spec = stft(
+        x, fs=sample_rate, window="hann", nperseg=n_fft,
+        noverlap=n_fft - hop, boundary="zeros", padded=True,
+    )
+    power = np.abs(spec) ** 2
+    energy = power.sum(axis=0)
+    db = 10.0 * np.log10(energy + 1e-20)
+    rel = db - float(db.max())
+    hf_ratio = power[freqs > 4000.0].sum(axis=0) / (energy + 1e-20)
+    hi_db = 10.0 * np.log10(power[freqs > 4500.0].sum(axis=0) + 1e-20) - float(db.max())
+
+    # 0 on speech (above -28 dB re peak frame), 1 in gaps (below -36 dB).
+    gap = np.clip((-28.0 - rel) / 8.0, 0.0, 1.0)
+
+    # Protect sibilants: high-frequency dominated and not buried in the noise floor.
+    sib = (hf_ratio > 0.60) & (rel > -52.0)
+    prot = sib.copy()
+    dilate = max(1, int(round(0.030 * sample_rate / hop)))
+    for shift in range(1, dilate + 1):
+        prot[shift:] |= sib[:-shift]
+        prot[:-shift] |= sib[shift:]
+    protect = prot.astype(np.float64)
+
+    # Slow entry into a gap (release ~70 ms) and fast exit back to speech (attack ~8 ms).
+    slow = float(np.exp(-hop / (0.070 * sample_rate)))
+    fast = float(np.exp(-hop / (0.003 * sample_rate)))
+    smoothed = np.zeros_like(gap)
+    prev = 0.0
+    for i, target in enumerate(gap):
+        coef = slow if target > prev else fast
+        prev = coef * prev + (1.0 - coef) * float(target)
+        smoothed[i] = prev
+    amount = smoothed * (1.0 - protect)
+
+    depth = np.clip((-34.0 - rel) / 20.0, 0.0, 1.0)
+    gain_db = -16.0 * amount * (0.40 + 0.60 * depth)
+    gain = 10.0 ** (gain_db / 20.0)
+
+    shelf = np.clip((freqs - 3600.0) / 1200.0, 0.0, 1.0)
+    shelf = shelf * shelf * (3.0 - 2.0 * shelf)
+    hf_gain = 10.0 ** ((-18.0 * amount)[None, :] * shelf[:, None] / 20.0)
+
+    # Generated fricatives carry an unnatural metallic shelf above ~8 kHz
+    # (about -30 dB re peak, vs below -60 dB in the reference recordings).
+    # Attenuate only that upper shelf, and only on high-frequency-dominant frames,
+    # so the 4-7 kHz body of s, sh, z and f stays intact.
+    screech = np.clip((hf_ratio - 0.35) / 0.25, 0.0, 1.0)
+    screech = np.where(hi_db > -46.0, screech, 0.0)
+    top = np.clip((freqs - 8000.0) / 700.0, 0.0, 1.0)
+    top = top * top * (3.0 - 2.0 * top)
+    top_gain = 10.0 ** ((-22.0 * screech)[None, :] * top[:, None] / 20.0)
+    hf_gain = hf_gain * top_gain
+
+    _, y = istft(
+        spec * gain[None, :] * hf_gain,
+        fs=sample_rate, window="hann", nperseg=n_fft,
+        noverlap=n_fft - hop, boundary=True,
+    )
+    y = np.asarray(y[: len(x)], dtype=np.float32)
+    if len(y) < len(x):
+        y = np.pad(y, (0, len(x) - len(y)))
+    return y
+
+
 def time_stretch(wav, sample_rate: int, speed: float):
     """Pitch- and formant-preserving time-stretch on a 1-D float32 waveform.
 
@@ -241,7 +326,7 @@ def sha256(path: Path) -> str:
 
 def synthesize(voice: str, text: str, out: Path, seed: int = DEFAULT_SEED, release: str | None = None,
                voices_dir: Path = DEFAULT_VOICES_DIR, n_threads: int = 4, apply_fixed: bool = True,
-               use_cached_voice: bool = True, speed: float | None = None) -> dict:
+               use_cached_voice: bool = True, speed: float | None = None, dehiss_enabled: bool = True) -> dict:
     import contextlib
     import warnings
     import numpy as np
@@ -275,7 +360,12 @@ def synthesize(voice: str, text: str, out: Path, seed: int = DEFAULT_SEED, relea
             wav = tts.infer(text.strip(), entry["name"], language="sw")
             tts.close()
 
+    wav = np.asarray(wav, dtype=np.float32)
+    # Clean gaps after time-stretching. Doing it before Rubber Band changed
+    # speech-frame levels by several dB once the waveform was stretched.
     wav, speed_method = time_stretch(wav, SAMPLE_RATE, eff_speed)
+    if dehiss_enabled:
+        wav = dehiss(wav, SAMPLE_RATE)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     sf.write(str(out), wav, SAMPLE_RATE, subtype="PCM_16")
@@ -285,6 +375,7 @@ def synthesize(voice: str, text: str, out: Path, seed: int = DEFAULT_SEED, relea
         "seed": int(seed),
         "speed": round(eff_speed, 3),
         "speed_method": speed_method,
+        "dehiss": bool(dehiss_enabled),
         "out": str(out),
         "duration_s": round(len(wav) / SAMPLE_RATE, 3),
         "rms_dbfs": round(20 * np.log10(rms + 1e-10), 2),
@@ -310,6 +401,7 @@ def main(argv=None) -> int:
     ap.add_argument("--threads", type=int, default=4, help="CPU threads (does not change the output)")
     ap.add_argument("--no-fixed-settings", action="store_true", help="use the release's own GGUF settings instead of the fixed Era defaults")
     ap.add_argument("--from-ref-wav", action="store_true", help="encode voices/<name>/ref.wav instead of loading the cached voice.mtv")
+    ap.add_argument("--no-dehiss", action="store_true", help="disable the default gap cleanup that removes screechy high-frequency tails between words")
     ap.add_argument("--list-voices", action="store_true", help="list preset voices and exit")
     ap.add_argument("--json", action="store_true", help="print a JSON summary")
     args = ap.parse_args(argv)
@@ -334,7 +426,8 @@ def main(argv=None) -> int:
     seed = args.seed if args.seed is not None else int(entry.get("recommended_seed", DEFAULT_SEED))
     info = synthesize(args.voice, args.text, Path(args.out), seed=seed, release=args.release,
                       voices_dir=voices_dir, n_threads=args.threads, apply_fixed=not args.no_fixed_settings,
-                      use_cached_voice=not args.from_ref_wav, speed=args.speed)
+                      use_cached_voice=not args.from_ref_wav, speed=args.speed,
+                      dehiss_enabled=not args.no_dehiss)
     if args.json:
         print(json.dumps(info, ensure_ascii=False, indent=2))
     else:

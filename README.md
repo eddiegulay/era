@@ -40,6 +40,7 @@ See [`voices/README.md`](voices/README.md) for reference clips, cached `.mtv` fi
 python scripts/era_tts.py --list-voices
 python scripts/era_tts.py --voice neema --text "Habari za leo, karibu Tanzania." --out neema.wav
 python scripts/era_tts.py --voice baraka --text "Mvua kubwa inatarajiwa kunyesha." --speed 1.15 --out baraka.wav
+python scripts/era_tts.py --voice neema --text "Habari za leo, karibu Tanzania." --no-dehiss --out neema_raw.wav
 ```
 
 ### Python (reusing one loaded model for fast batch synthesis)
@@ -55,6 +56,8 @@ wav = tts.infer("Karibu Tanzania, nchi yenye amani na lugha nzuri ya Kiswahili."
 sf.write("out.wav", wav, tts.sample_rate, subtype="PCM_16")
 tts.close()
 ```
+
+> **Gap cleanup:** `scripts/era_tts.py` removes screechy high-frequency energy from low-energy gaps between words by default, after any speed stretch. Sibilants (s, sh, z, f) are protected. Pass `--no-dehiss` to disable it.
 
 > **Pace & emotion notes:** `libneutts` has no native speed or emotion API. `scripts/era_tts.py --speed` (`0.7–1.5`) applies formant-preserving Rubber Band time-stretching on the 24 kHz waveform. For expressive styles (calm, newsreader, excited), enroll separate 5–8 s expressive reference clips as `.mtv` voices.
 
