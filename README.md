@@ -72,6 +72,31 @@ Each final manifest row contains `id`, `audio_path`, `text`, `speaker_id`, `gend
 
 The notebook runs the base-model audit, MMS forced alignment and latent packing, 12,000 steps of backbone training, and an optional 2,000-step perceptual refinement. It then averages the selected checkpoints, exports Q8_0 GGUF files, builds the patched runtime, and synthesizes two Swahili samples. See the [Kaggle guide](docs/kaggle_guide.md).
 
+## Era v2
+
+[notebooks/era_v2_t4.ipynb](notebooks/era_v2_t4.ipynb) retrains from the base model to address v1 overfitting: v1 used a learning rate of 1e-4, reached its best validation loss at step 1,500, and then worsened, while its checkpoint pruner deleted the best checkpoint. v1 remains available as a baseline. Attach `edgargulay/tanzanian-swahili-tts-parquet`; v2 defaults to `/kaggle/input/datasets/edgargulay/tanzanian-swahili-tts-parquet` and retains automatic detection.
+
+| Setting | Round 1 | Round 2 |
+|---|---:|---:|
+| Starting weights | Base NeuTTS Mini 1 | EMA weights of best Round 1 |
+| Learning rate | 3e-5 | 1e-5 |
+| Maximum steps | 4,000 | 2,000 |
+| Warmup steps | 150 | 150 |
+| Periodic save / validation | Every 500 / 250 steps | Every 500 / 250 steps |
+| Pinned best checkpoint | `/kaggle/working/best_r1/` | `/kaggle/working/best_r2/` |
+
+Round 2 uses one third of the Round 1 learning rate to add perceptual refinement without restarting overfitting. Both rounds use `--drop-ref-p 0.10 --drop-text-p 0.15 --ev-label-smoothing 0.05`, checked against the toolkit's actual arguments before training. The upstream toolkit recommends a reference dropout of 0.05 and notes that event label smoothing hurt timing accuracy, so compare the resulting audio with v1. Validation disables dropout and label smoothing, as in v1.
+
+The notebook parses `[val step N] loss=...` from the trainer. In addition to periodic saves, the trainer saves whenever validation reaches a new minimum, including between 500-step saves, so the lowest validation loss always has a matching checkpoint. The notebook copies that checkpoint before pruning and retains the last two checkpoints in each run directory. Each round stops after four consecutive validations without improvement. Training also stops after 10.5 hours to leave time for export within Kaggle's 12-hour limit.
+
+The release in `/kaggle/working/release_sw/` exports a single checkpoint: the best Round 2 checkpoint if its validation loss is lower than the best Round 1 checkpoint, otherwise the best Round 1 checkpoint. The selected round and step are recorded in `release_sw/era_selection.json`. Evaluation samples use this release. Round 2's perceptual STFT and Mel terms are not part of the validation loss, so use the audio samples as well when comparing models.
+
+Validate the notebook and checkpoint logic with:
+
+```bash
+python -m pytest -q tests/test_era_v2.py
+```
+
 ## Swahili runtime
 
 The [Swahili runtime patch](patches/neutts-swahili.patch) adds `language="sw"` to Neuphonic's C++ runtime and passes non-empty Swahili text through directly. The runtime does not spell out Swahili numbers, so write numbers as words in synthesis text. The Kaggle notebook applies the same patch automatically.
@@ -88,7 +113,8 @@ pip install third_party/neutts
 | Path | Contents |
 |---|---|
 | `scripts/` | Download, audit, cleaning, speaker clustering, splitting, Parquet packing, and runtime patching |
-| `notebooks/` | Kaggle T4 fine-tuning notebook |
+| `notebooks/` | Kaggle T4 fine-tuning notebooks (v1 and v2) |
+| `tests/` | Notebook and checkpoint-selection tests |
 | `patches/` | Swahili patch for the NeuTTS runtime |
 | `docs/` | Kaggle usage guide |
 | `licenses/` | Upstream license texts |
