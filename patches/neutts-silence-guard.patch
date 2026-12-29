@@ -1,0 +1,46 @@
+diff --git a/neutts/neutts_mini.py b/neutts/neutts_mini.py
+index 01684b7..b8735f7 100644
+--- a/neutts/neutts_mini.py
++++ b/neutts/neutts_mini.py
+@@ -477,8 +477,7 @@ class NeuTTSMini:
+         language = self.language if language is None else self._check_language(language)
+         return self._speaker(speaker, language), text, language.encode(), self._call_seed()
+ 
+-    def _infer(self, text, speaker, language, with_words):
+-        speaker, *request = self._request(text, speaker, language)
++    def _infer_once(self, speaker, request, with_words):
+         lib, audio = self._lib, C.c_void_p()
+         with _Turn(self):
+             voice = self._open(speaker)
+@@ -500,6 +499,31 @@ class NeuTTSMini:
+             lib.neutts_audio_free(audio)
+             _telemetry.called()
+ 
++    def _infer(self, text, speaker, language, with_words):
++        speaker, *request = self._request(text, speaker, language)
++        guard_db_env = os.environ.get("NEUTTS_SILENCE_GUARD_DB", "-45.0")
++        max_retries = max(0, int(os.environ.get("NEUTTS_SILENCE_GUARD_RETRIES", "2")))
++        try:
++            guard_db = float(guard_db_env)
++        except ValueError:
++            guard_db = -45.0
++        base_seed = request[-1]
++        wav, words = self._infer_once(speaker, request, with_words)
++        for attempt in range(1, max_retries + 1):
++            rms_db = -120.0 if len(wav) == 0 else float(20.0 * np.log10(float(np.sqrt(np.mean(wav * wav))) + 1e-10))
++            if rms_db >= guard_db:
++                break
++            retry_req = [*request[:-1], (int(base_seed) + 1009 * attempt) & 0xFFFFFFFF]
++            wav, words = self._infer_once(speaker, retry_req, with_words)
++        else:
++            rms_db = -120.0 if len(wav) == 0 else float(20.0 * np.log10(float(np.sqrt(np.mean(wav * wav))) + 1e-10))
++            if max_retries > 0 and rms_db < guard_db:
++                warnings.warn(
++                    f"synthesized audio remained near-silent ({rms_db:.1f} dBFS) after {max_retries} retries",
++                    stacklevel=3,
++                )
++        return wav, words
++
+     def _words(self, audio):
+         words = []
+         for i in range(self._lib.neutts_audio_word_count(audio)):
