@@ -1,0 +1,61 @@
+{
+  "name": "asha",
+  "display_name": "Asha",
+  "gender": "female",
+  "language": "sw",
+  "source": "cv_sw_baratz",
+  "source_split": "train",
+  "speaker_id": "cv27_spk_0005",
+  "reference_clip_id": "cv27_common_voice_sw_31997645",
+  "ref_idx": 1,
+  "license": "CC0 1.0",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "attribution": "Mozilla Common Voice 27.0 Swahili (via geraldamasi/common-voice-27-swahili), CC0 1.0",
+  "dataset_url": "https://huggingface.co/datasets/geraldamasi/common-voice-27-swahili",
+  "ref_wav": {
+    "file": "ref.wav",
+    "sample_rate": 24000,
+    "channels": 1,
+    "subtype": "PCM_16",
+    "duration_s": 4.57,
+    "processing": "24 kHz mono; leading/trailing silence trimmed with 80 ms padding; active-speech RMS normalized to -20 dBFS (peak limited to -1 dBFS); 5 ms fades",
+    "sha256": "8eefd5c3c08b51d8466a250bfb30378f3510a9f6c25fd481908119a7be0daaa2"
+  },
+  "ref_text": "Yule mjamaa ni hayawani sana, tabia zake ni za kihayawani",
+  "voice_file": {
+    "file": "voice.mtv",
+    "format": "NeuTTS Mini voice encoding (MTV1), written by add_voice(..., save_as=...)",
+    "sha256": "9b0981ff142f0427d5eeb860f6bd3c1a2f3390eef2940b730d64520a608bd91c"
+  },
+  "f0_hz": {
+    "output_median": 211.4,
+    "output_std": 7.5,
+    "reference_median": 206.5
+  },
+  "speaking_rate": {
+    "syllables_per_s": 6.21,
+    "words_per_s": 2.44
+  },
+  "metrics": {
+    "screening_clips": 24,
+    "silent_clips": 0,
+    "silence_rate": 0.0,
+    "cer_seed42": 0.0685,
+    "wer_seed42": 0.4286,
+    "cer_seed42_max_clip": 0.127,
+    "asr_clips_seed42": 8,
+    "ref_similarity_campplus": 0.5741,
+    "ref_similarity_wespeaker": 0.6897,
+    "consistency_campplus": 0.8444,
+    "consistency_wespeaker": 0.8136,
+    "consistency_min_campplus": 0.6887
+  },
+  "recommended_seed": 42,
+  "inference_settings": {
+    "text_cfg": 1.3,
+    "voice_cfg": 0.5,
+    "temperature": 0.3,
+    "cfg_steps": 6
+  },
+  "model": "Era v2 (fixed inference settings), release era-v2.1-release"
+}

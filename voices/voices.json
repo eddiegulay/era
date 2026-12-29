@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "language": "sw",
+  "sample_rate": 24000,
+  "inference_settings": {
+    "text_cfg": 1.3,
+    "voice_cfg": 0.5,
+    "temperature": 0.3,
+    "cfg_steps": 6
+  },
+  "voices": [
+    {
+      "name": "neema",
+      "dir": "neema",
+      "gender": "female",
+      "source": "cv_sw_sanifu",
+      "speaker_id": "cv27_spk_0009",
+      "license": "CC0 1.0",
+      "ref_wav": "ref.wav",
+      "ref_txt": "ref.txt",
+      "voice_file": "voice.mtv",
+      "recommended_seed": 42,
+      "cer_seed42": 0.0498,
+      "consistency_campplus": 0.8289,
+      "f0_median_hz": 205.0
+    },
+    {
+      "name": "asha",
+      "dir": "asha",
+      "gender": "female",
+      "source": "cv_sw_baratz",
+      "speaker_id": "cv27_spk_0005",
+      "license": "CC0 1.0",
+      "ref_wav": "ref.wav",
+      "ref_txt": "ref.txt",
+      "voice_file": "voice.mtv",
+      "recommended_seed": 42,
+      "cer_seed42": 0.0685,
+      "consistency_campplus": 0.8444,
+      "f0_median_hz": 211.4
+    },
+    {
+      "name": "baraka",
+      "dir": "baraka",
+      "gender": "male",
+      "source": "cv_sw_baratz",
+      "speaker_id": "cv27_spk_0004",
+      "license": "CC0 1.0",
+      "ref_wav": "ref.wav",
+      "ref_txt": "ref.txt",
+      "voice_file": "voice.mtv",
+      "recommended_seed": 42,
+      "cer_seed42": 0.0353,
+      "consistency_campplus": 0.8761,
+      "f0_median_hz": 152.9
+    },
+    {
+      "name": "juma",
+      "dir": "juma",
+      "gender": "male",
+      "source": "cv_sw_sanifu",
+      "speaker_id": "cv27_spk_0008",
+      "license": "CC0 1.0",
+      "ref_wav": "ref.wav",
+      "ref_txt": "ref.txt",
+      "voice_file": "voice.mtv",
+      "recommended_seed": 42,
+      "cer_seed42": 0.0415,
+      "consistency_campplus": 0.8778,
+      "f0_median_hz": 179.8
+    }
+  ]
+}

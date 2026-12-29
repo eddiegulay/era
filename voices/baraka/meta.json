@@ -1,0 +1,61 @@
+{
+  "name": "baraka",
+  "display_name": "Baraka",
+  "gender": "male",
+  "language": "sw",
+  "source": "cv_sw_baratz",
+  "source_split": "train",
+  "speaker_id": "cv27_spk_0004",
+  "reference_clip_id": "cv27_common_voice_sw_31665693",
+  "ref_idx": 0,
+  "license": "CC0 1.0",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "attribution": "Mozilla Common Voice 27.0 Swahili (via geraldamasi/common-voice-27-swahili), CC0 1.0",
+  "dataset_url": "https://huggingface.co/datasets/geraldamasi/common-voice-27-swahili",
+  "ref_wav": {
+    "file": "ref.wav",
+    "sample_rate": 24000,
+    "channels": 1,
+    "subtype": "PCM_16",
+    "duration_s": 7.77,
+    "processing": "24 kHz mono; leading/trailing silence trimmed with 80 ms padding; active-speech RMS normalized to -20 dBFS (peak limited to -1 dBFS); 5 ms fades",
+    "sha256": "7c88220e10bef3c19c39b796d10e52de89897449fd709b57493dd7cc04f80463"
+  },
+  "ref_text": "Wakati huo brazil walikuwa na mazinho na garincha",
+  "voice_file": {
+    "file": "voice.mtv",
+    "format": "NeuTTS Mini voice encoding (MTV1), written by add_voice(..., save_as=...)",
+    "sha256": "bdd70568eb6482e1464f8419206a47b062def56e3d694f38e5528da4414e9ea5"
+  },
+  "f0_hz": {
+    "output_median": 152.9,
+    "output_std": 7.5,
+    "reference_median": 141.5
+  },
+  "speaking_rate": {
+    "syllables_per_s": 4.86,
+    "words_per_s": 1.91
+  },
+  "metrics": {
+    "screening_clips": 24,
+    "silent_clips": 0,
+    "silence_rate": 0.0,
+    "cer_seed42": 0.0353,
+    "wer_seed42": 0.2857,
+    "cer_seed42_max_clip": 0.05,
+    "asr_clips_seed42": 8,
+    "ref_similarity_campplus": 0.6465,
+    "ref_similarity_wespeaker": 0.7509,
+    "consistency_campplus": 0.8761,
+    "consistency_wespeaker": 0.8711,
+    "consistency_min_campplus": 0.7383
+  },
+  "recommended_seed": 42,
+  "inference_settings": {
+    "text_cfg": 1.3,
+    "voice_cfg": 0.5,
+    "temperature": 0.3,
+    "cfg_steps": 6
+  },
+  "model": "Era v2 (fixed inference settings), release era-v2.1-release"
+}

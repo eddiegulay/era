@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""Era preset-voice text-to-speech for Tanzanian Swahili.
+
+Examples:
+    python scripts/era_tts.py --list-voices
+    python scripts/era_tts.py --voice neema --text "Habari, karibu Tanzania." --out hello.wav
+    python scripts/era_tts.py --voice amani --text "..." --out a.wav --seed 7 --release /path/to/era-v2.1-release
+
+The same voice, text, seed and release always produce identical audio on this runtime.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import struct
+import sys
+import tempfile
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_VOICES_DIR = REPO_ROOT / "voices"
+DEFAULT_RELEASE_CANDIDATES = [
+    REPO_ROOT / "release_sw",
+    Path("/workspace/era-v2.1-release"),
+]
+RUNTIME_CANDIDATES = [
+    Path("/workspace/era-v1-runtime/pkg"),
+]
+
+# Fixed inference settings that removed Era v2's silence collapse (GGUF metadata keys).
+FIXED_SETTINGS = {
+    "minitts.settings.text": (1.3, 12),   # text CFG
+    "minitts.settings.voice": (0.5, 12),  # voice CFG
+    "minitts.settings.temp": (0.3, 12),   # flow-matching temperature
+    "minitts.settings.steps": (6, 4),     # CFG / flow steps
+}
+DEFAULT_SEED = 42
+SAMPLE_RATE = 24000
+RELEASE_FILES = [
+    "neutts-backbone-q8_0.gguf",
+    "neutts-decoder-q8_0.gguf",
+    "neutts-voice-encoder-q8_0.gguf",
+    "config.json",
+]
+
+
+def load_voice_index(voices_dir: Path) -> dict:
+    index_path = Path(voices_dir) / "voices.json"
+    if not index_path.is_file():
+        raise FileNotFoundError(f"voice index not found: {index_path}")
+    return json.loads(index_path.read_text(encoding="utf-8"))
+
+
+def resolve_voice(voices_dir: Path, name: str) -> dict:
+    index = load_voice_index(voices_dir)
+    voices = {v["name"].lower(): v for v in index["voices"]}
+    key = name.strip().lower()
+    if key not in voices:
+        raise KeyError(f"unknown voice {name!r}; available: {', '.join(sorted(voices))}")
+    entry = dict(voices[key])
+    vdir = Path(voices_dir) / entry["dir"]
+    entry["_dir"] = vdir
+    entry["_ref_wav"] = vdir / entry.get("ref_wav", "ref.wav")
+    entry["_ref_txt"] = vdir / entry.get("ref_txt", "ref.txt")
+    entry["_voice_file"] = vdir / entry.get("voice_file", "voice.mtv")
+    return entry
+
+
+def read_gguf_settings(gguf_path: Path) -> dict:
+    data = Path(gguf_path).read_bytes()[:524288]
+    out = {}
+    for key, (_, vt_expect) in FIXED_SETTINGS.items():
+        kb = key.encode("utf-8")
+        pat = struct.pack("<Q", len(kb)) + kb
+        idx = data.find(pat)
+        if idx < 0:
+            out[key] = None
+            continue
+        vtype_off = idx + len(pat)
+        vtype = struct.unpack_from("<I", data, vtype_off)[0]
+        off = vtype_off + 4
+        if vtype == 12:
+            out[key] = struct.unpack_from("<d", data, off)[0]
+        elif vtype == 4:
+            out[key] = struct.unpack_from("<I", data, off)[0]
+        else:
+            out[key] = None
+    return out
+
+
+def settings_match(found: dict) -> bool:
+    for key, (want, _) in FIXED_SETTINGS.items():
+        got = found.get(key)
+        if got is None:
+            return False
+        if isinstance(want, float):
+            if abs(float(got) - want) > 1e-6:
+                return False
+        elif int(got) != int(want):
+            return False
+    return True
+
+
+def bake_fixed_settings(src_gguf: Path, dst_gguf: Path) -> dict:
+    """Copy a backbone GGUF and write the fixed inference settings into its metadata."""
+    data = bytearray(Path(src_gguf).read_bytes())
+    changed = {}
+    for key, (val, vt_expect) in FIXED_SETTINGS.items():
+        kb = key.encode("utf-8")
+        pat = struct.pack("<Q", len(kb)) + kb
+        idx = data.find(pat, 0, 524288)
+        if idx < 0:
+            raise KeyError(f"GGUF metadata key not found: {key}")
+        vtype_off = idx + len(pat)
+        vtype = struct.unpack_from("<I", data, vtype_off)[0]
+        if vtype != vt_expect:
+            raise TypeError(f"{key}: expected GGUF type {vt_expect}, found {vtype}")
+        off = vtype_off + 4
+        if vtype == 12:
+            old = struct.unpack_from("<d", data, off)[0]
+            struct.pack_into("<d", data, off, float(val))
+        else:
+            old = struct.unpack_from("<I", data, off)[0]
+            struct.pack_into("<I", data, off, int(val))
+        changed[key] = (old, val)
+    Path(dst_gguf).write_bytes(data)
+    return changed
+
+
+def find_release(explicit: str | None) -> Path:
+    if explicit:
+        p = Path(explicit)
+    elif os.environ.get("ERA_RELEASE"):
+        p = Path(os.environ["ERA_RELEASE"])
+    else:
+        p = next((c for c in DEFAULT_RELEASE_CANDIDATES if (c / "neutts-backbone-q8_0.gguf").is_file()), None)
+        if p is None:
+            raise FileNotFoundError("no release folder found; pass --release or set ERA_RELEASE")
+    missing = [f for f in RELEASE_FILES[:3] if not (p / f).is_file()]
+    if missing:
+        raise FileNotFoundError(f"release {p} is missing {missing}")
+    return p
+
+
+def import_neutts():
+    os.environ.setdefault("NEUTTS_TELEMETRY", "0")
+    try:
+        from neutts import NeuTTSMini
+        return NeuTTSMini
+    except ImportError:
+        pass
+    extra = os.environ.get("ERA_RUNTIME")
+    candidates = ([Path(extra)] if extra else []) + RUNTIME_CANDIDATES
+    for c in candidates:
+        if (c / "neutts" / "neutts_mini.py").is_file():
+            sys.path.insert(0, str(c))
+            from neutts import NeuTTSMini
+            return NeuTTSMini
+    raise ImportError("neutts runtime not found; install the patched neutts package or set ERA_RUNTIME to its folder")
+
+
+def prepare_release_dir(release: Path, apply_fixed: bool, stack) -> tuple[Path, dict]:
+    """Return a model folder whose backbone carries the fixed settings."""
+    backbone = release / "neutts-backbone-q8_0.gguf"
+    found = read_gguf_settings(backbone)
+    if settings_match(found) or not apply_fixed:
+        return release, found
+    tmp = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="era_tts_")))
+    for f in RELEASE_FILES:
+        src = release / f
+        if f == "neutts-backbone-q8_0.gguf":
+            bake_fixed_settings(src, tmp / f)
+        elif src.is_file():
+            os.symlink(src.resolve(), tmp / f)
+    return tmp, read_gguf_settings(tmp / "neutts-backbone-q8_0.gguf")
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def synthesize(voice: str, text: str, out: Path, seed: int = DEFAULT_SEED, release: str | None = None,
+               voices_dir: Path = DEFAULT_VOICES_DIR, n_threads: int = 4, apply_fixed: bool = True,
+               use_cached_voice: bool = True) -> dict:
+    import contextlib
+    import warnings
+    import numpy as np
+    import soundfile as sf
+
+    if not text or not text.strip():
+        raise ValueError("text is empty")
+    if not 0 <= int(seed) < 2**64:
+        raise ValueError("seed must be from 0 to 2**64 - 1")
+    entry = resolve_voice(Path(voices_dir), voice)
+    transcript = entry["_ref_txt"].read_text(encoding="utf-8").strip()
+    NeuTTSMini = import_neutts()
+    release_dir = find_release(release)
+
+    with contextlib.ExitStack() as stack:
+        model_dir, settings = prepare_release_dir(release_dir, apply_fixed, stack)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            tts = NeuTTSMini(str(model_dir), language="sw", seed=int(seed), n_threads=n_threads,
+                             neural_engine="off", watermark=False, telemetry=False)
+            voice_source = "ref_wav"
+            cached = entry["_voice_file"]
+            if use_cached_voice and cached.is_file():
+                tts.add_voice(entry["name"], str(cached), transcript, language="sw")
+                voice_source = "voice.mtv"
+            else:
+                tts.add_voice(entry["name"], str(entry["_ref_wav"]), transcript, language="sw")
+            wav = tts.infer(text.strip(), entry["name"], language="sw")
+            tts.close()
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    sf.write(str(out), wav, SAMPLE_RATE, subtype="PCM_16")
+    rms = float(np.sqrt(np.mean(np.asarray(wav, dtype=np.float64) ** 2))) if len(wav) else 0.0
+    return {
+        "voice": entry["name"],
+        "seed": int(seed),
+        "out": str(out),
+        "duration_s": round(len(wav) / SAMPLE_RATE, 3),
+        "rms_dbfs": round(20 * np.log10(rms + 1e-10), 2),
+        "voice_source": voice_source,
+        "release": str(release_dir),
+        "settings": settings,
+        "sha256": sha256(out),
+        "warnings": [str(w.message) for w in caught],
+    }
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="Synthesize Tanzanian Swahili speech with an Era preset voice.")
+    ap.add_argument("--voice", help="preset voice name (see --list-voices)")
+    ap.add_argument("--text", help="Swahili text to speak (at most ~30 s of audio)")
+    ap.add_argument("--out", help="output WAV path (24 kHz mono PCM16)")
+    ap.add_argument("--seed", type=int, default=None, help=f"random seed (default: the voice's recommended seed, else {DEFAULT_SEED})")
+    ap.add_argument("--release", default=None, help="Era release folder with the GGUF files (or ERA_RELEASE)")
+    ap.add_argument("--voices-dir", default=str(DEFAULT_VOICES_DIR), help="voice bank folder containing voices.json")
+    ap.add_argument("--threads", type=int, default=4, help="CPU threads (does not change the output)")
+    ap.add_argument("--no-fixed-settings", action="store_true", help="use the release's own GGUF settings instead of the fixed Era defaults")
+    ap.add_argument("--from-ref-wav", action="store_true", help="encode voices/<name>/ref.wav instead of loading the cached voice.mtv")
+    ap.add_argument("--list-voices", action="store_true", help="list preset voices and exit")
+    ap.add_argument("--json", action="store_true", help="print a JSON summary")
+    args = ap.parse_args(argv)
+
+    voices_dir = Path(args.voices_dir)
+    if args.list_voices:
+        index = load_voice_index(voices_dir)
+        for v in index["voices"]:
+            print(f"{v['name']:10s} {v['gender']:6s} {v.get('license', ''):12s} seed={v.get('recommended_seed', DEFAULT_SEED)}  {v.get('description', '')}")
+        return 0
+    missing = [k for k in ("voice", "text", "out") if not getattr(args, k)]
+    if missing:
+        ap.error("missing required arguments: " + ", ".join("--" + m for m in missing))
+
+    try:
+        entry = resolve_voice(voices_dir, args.voice)
+    except (KeyError, FileNotFoundError) as e:
+        ap.error(str(e.args[0]) if e.args else str(e))
+    seed = args.seed if args.seed is not None else int(entry.get("recommended_seed", DEFAULT_SEED))
+    info = synthesize(args.voice, args.text, Path(args.out), seed=seed, release=args.release,
+                      voices_dir=voices_dir, n_threads=args.threads, apply_fixed=not args.no_fixed_settings,
+                      use_cached_voice=not args.from_ref_wav)
+    if args.json:
+        print(json.dumps(info, ensure_ascii=False, indent=2))
+    else:
+        print(f"wrote {info['out']} | voice={info['voice']} seed={info['seed']} {info['duration_s']} s "
+              f"{info['rms_dbfs']} dBFS | sha256={info['sha256'][:16]}")
+        if info["rms_dbfs"] < -45:
+            print("warning: output is near-silent; try another --seed", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

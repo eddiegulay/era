@@ -1,0 +1,61 @@
+{
+  "name": "juma",
+  "display_name": "Juma",
+  "gender": "male",
+  "language": "sw",
+  "source": "cv_sw_sanifu",
+  "source_split": "train",
+  "speaker_id": "cv27_spk_0008",
+  "reference_clip_id": "cv27_common_voice_sw_39302773",
+  "ref_idx": 0,
+  "license": "CC0 1.0",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "attribution": "Mozilla Common Voice 27.0 Swahili (via geraldamasi/common-voice-27-swahili), CC0 1.0",
+  "dataset_url": "https://huggingface.co/datasets/geraldamasi/common-voice-27-swahili",
+  "ref_wav": {
+    "file": "ref.wav",
+    "sample_rate": 24000,
+    "channels": 1,
+    "subtype": "PCM_16",
+    "duration_s": 8.208,
+    "processing": "24 kHz mono; leading/trailing silence trimmed with 80 ms padding; active-speech RMS normalized to -20 dBFS (peak limited to -1 dBFS); 5 ms fades",
+    "sha256": "59cf8afc5b556ec6578075768c2e9666457a2d32f0e5517548cfec061b92bc4b"
+  },
+  "ref_text": "ini kasema kuwa hiyo ni aslimia tisini na tatu peke yake pia",
+  "voice_file": {
+    "file": "voice.mtv",
+    "format": "NeuTTS Mini voice encoding (MTV1), written by add_voice(..., save_as=...)",
+    "sha256": "b70878e965a07e177a023611cddbe0ed5c09e5afdbabe971ec3ea4736fac63a0"
+  },
+  "f0_hz": {
+    "output_median": 179.8,
+    "output_std": 9.7,
+    "reference_median": 184.0
+  },
+  "speaking_rate": {
+    "syllables_per_s": 5.2,
+    "words_per_s": 2.05
+  },
+  "metrics": {
+    "screening_clips": 24,
+    "silent_clips": 0,
+    "silence_rate": 0.0,
+    "cer_seed42": 0.0415,
+    "wer_seed42": 0.2727,
+    "cer_seed42_max_clip": 0.0794,
+    "asr_clips_seed42": 8,
+    "ref_similarity_campplus": 0.5701,
+    "ref_similarity_wespeaker": 0.722,
+    "consistency_campplus": 0.8778,
+    "consistency_wespeaker": 0.8448,
+    "consistency_min_campplus": 0.7508
+  },
+  "recommended_seed": 42,
+  "inference_settings": {
+    "text_cfg": 1.3,
+    "voice_cfg": 0.5,
+    "temperature": 0.3,
+    "cfg_steps": 6
+  },
+  "model": "Era v2 (fixed inference settings), release era-v2.1-release"
+}
