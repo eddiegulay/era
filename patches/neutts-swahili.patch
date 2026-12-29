@@ -1,0 +1,26 @@
+--- a/runtime/src/neutts.cpp
++++ b/runtime/src/neutts.cpp
+@@ -112,7 +112,7 @@
+ }
+ 
+ bool front_end_has(const std::string & iso) {
+-    static const char * const langs[] = {"en", "fr", "de", "es", "pt", "ko", "it",
++    static const char * const langs[] = {"en", "fr", "de", "es", "pt", "ko", "it", "sw",
+ #ifdef NEUTTS_HAVE_CHINESE
+                                          "zh",
+ #endif
+@@ -167,6 +167,14 @@
+         if (!front_end_has(iso) || !mtts_engine_supports_language(engine, iso.c_str())) {
+             if (counted) telemetry::unsupported_language(iso);
+             return fail(NEUTTS_ERR_UNSUPPORTED_LANGUAGE, "unsupported language: " + std::string(language ? language : ""));
++        }
++        if (iso == "sw") {
++            *out = text;
++            if (out->find_first_not_of(" 	
++") == std::string::npos) {
++                return fail(NEUTTS_ERR_INVALID_ARG, "nothing to say in the text");
++            }
++            return NEUTTS_OK;
+         }
+         if (iso == "ja") {
+             const std::string dir = japanese_dir();
