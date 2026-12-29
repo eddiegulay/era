@@ -146,3 +146,26 @@ def test_cached_voice_matches_reference_encoding(tmp_path):
     assert subprocess.run(base + ["--out", str(a)], capture_output=True).returncode == 0
     assert subprocess.run(base + ["--out", str(b), "--from-ref-wav"], capture_output=True).returncode == 0
     assert a.read_bytes() == b.read_bytes()
+
+def test_cli_rejects_invalid_speed():
+    res = subprocess.run([sys.executable, str(CLI), "--voice", "neema", "--text", "Habari",
+                          "--speed", "2.5", "--out", "/tmp/era_bad_speed.wav"],
+                         capture_output=True, text=True)
+    assert res.returncode != 0
+    assert "speed" in res.stderr.lower()
+
+
+@needs_runtime
+def test_speed_control_scales_duration(tmp_path):
+    slow = tmp_path / "slow.wav"
+    fast = tmp_path / "fast.wav"
+    text = "Karibu Tanzania, nchi yenye amani na lugha nzuri ya Kiswahili."
+    for sp, out in [("0.85", slow), ("1.15", fast)]:
+        res = subprocess.run([sys.executable, str(CLI), "--voice", "neema", "--text", text,
+                              "--seed", "42", "--speed", sp, "--out", str(out)],
+                             capture_output=True, text=True)
+        assert res.returncode == 0, res.stderr
+    d_slow = sf.info(str(slow)).duration
+    d_fast = sf.info(str(fast)).duration
+    ratio = d_slow / d_fast
+    assert 1.25 <= ratio <= 1.45, f"expected ~1.35x duration ratio, got {ratio:.2f}"

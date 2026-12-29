@@ -4,9 +4,13 @@
 Examples:
     python scripts/era_tts.py --list-voices
     python scripts/era_tts.py --voice neema --text "Habari, karibu Tanzania." --out hello.wav
-    python scripts/era_tts.py --voice amani --text "..." --out a.wav --seed 7 --release /path/to/era-v2.1-release
+    python scripts/era_tts.py --voice baraka --text "Karibu Tanzania." --speed 1.1 --out baraka.wav
 
-The same voice, text, seed and release always produce identical audio on this runtime.
+Speed control note:
+    NeuTTS Mini 1's C runtime (libneutts) does not expose a native duration or
+    speed-scaling parameter. When --speed != 1.0 (or a voice's default_speed != 1.0),
+    this script applies formant-preserving time-stretching via ffmpeg's rubberband
+    filter (falling back to ffmpeg atempo or librosa if rubberband is unavailable).
 """
 from __future__ import annotations
 
@@ -14,7 +18,9 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -37,6 +43,8 @@ FIXED_SETTINGS = {
     "minitts.settings.steps": (6, 4),     # CFG / flow steps
 }
 DEFAULT_SEED = 42
+MIN_SPEED = 0.7
+MAX_SPEED = 1.5
 SAMPLE_RATE = 24000
 RELEASE_FILES = [
     "neutts-backbone-q8_0.gguf",
@@ -177,6 +185,52 @@ def prepare_release_dir(release: Path, apply_fixed: bool, stack) -> tuple[Path, 
     return tmp, read_gguf_settings(tmp / "neutts-backbone-q8_0.gguf")
 
 
+def time_stretch(wav, sample_rate: int, speed: float):
+    """Pitch- and formant-preserving time-stretch on a 1-D float32 waveform.
+
+    Returns (stretched_wav, method_name). When speed == 1.0, returns wav unchanged.
+    """
+    import numpy as np
+    import soundfile as sf
+
+    speed = float(speed)
+    if not (MIN_SPEED <= speed <= MAX_SPEED):
+        raise ValueError(f"speed must be between {MIN_SPEED} and {MAX_SPEED}, got {speed}")
+    if abs(speed - 1.0) < 1e-4 or len(wav) == 0:
+        return np.asarray(wav, dtype=np.float32), "none"
+
+    wav = np.asarray(wav, dtype=np.float32)
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg:
+        with tempfile.TemporaryDirectory(prefix="era_speed_") as td:
+            inp = Path(td) / "in.wav"
+            out = Path(td) / "out.wav"
+            sf.write(str(inp), wav, sample_rate, subtype="FLOAT")
+            for method, flt in [
+                ("ffmpeg_rubberband", f"rubberband=tempo={speed:.6f}:pitch=1.0:formant=preserved"),
+                ("ffmpeg_atempo", f"atempo={speed:.6f}"),
+            ]:
+                res = subprocess.run(
+                    [ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+                     "-i", str(inp), "-af", flt, "-ar", str(sample_rate), "-ac", "1",
+                     "-c:a", "pcm_f32le", str(out)],
+                    capture_output=True, text=True,
+                )
+                if res.returncode == 0 and out.is_file() and out.stat().st_size > 44:
+                    stretched, _ = sf.read(str(out), dtype="float32")
+                    peak = float(np.max(np.abs(stretched))) if len(stretched) else 0.0
+                    if peak > 0.99:
+                        stretched = stretched * (0.99 / peak)
+                    return stretched.astype(np.float32), method
+
+    import librosa
+    stretched = librosa.effects.time_stretch(wav, rate=speed).astype(np.float32)
+    peak = float(np.max(np.abs(stretched))) if len(stretched) else 0.0
+    if peak > 0.99:
+        stretched = stretched * (0.99 / peak)
+    return stretched, "librosa"
+
+
 def sha256(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as fh:
@@ -187,7 +241,7 @@ def sha256(path: Path) -> str:
 
 def synthesize(voice: str, text: str, out: Path, seed: int = DEFAULT_SEED, release: str | None = None,
                voices_dir: Path = DEFAULT_VOICES_DIR, n_threads: int = 4, apply_fixed: bool = True,
-               use_cached_voice: bool = True) -> dict:
+               use_cached_voice: bool = True, speed: float | None = None) -> dict:
     import contextlib
     import warnings
     import numpy as np
@@ -198,6 +252,9 @@ def synthesize(voice: str, text: str, out: Path, seed: int = DEFAULT_SEED, relea
     if not 0 <= int(seed) < 2**64:
         raise ValueError("seed must be from 0 to 2**64 - 1")
     entry = resolve_voice(Path(voices_dir), voice)
+    eff_speed = float(entry.get("default_speed", 1.0)) if speed is None else float(speed)
+    if not (MIN_SPEED <= eff_speed <= MAX_SPEED):
+        raise ValueError(f"speed must be between {MIN_SPEED} and {MAX_SPEED}, got {eff_speed}")
     transcript = entry["_ref_txt"].read_text(encoding="utf-8").strip()
     NeuTTSMini = import_neutts()
     release_dir = find_release(release)
@@ -217,6 +274,8 @@ def synthesize(voice: str, text: str, out: Path, seed: int = DEFAULT_SEED, relea
                 tts.add_voice(entry["name"], str(entry["_ref_wav"]), transcript, language="sw")
             wav = tts.infer(text.strip(), entry["name"], language="sw")
             tts.close()
+
+    wav, speed_method = time_stretch(wav, SAMPLE_RATE, eff_speed)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     sf.write(str(out), wav, SAMPLE_RATE, subtype="PCM_16")
@@ -224,6 +283,8 @@ def synthesize(voice: str, text: str, out: Path, seed: int = DEFAULT_SEED, relea
     return {
         "voice": entry["name"],
         "seed": int(seed),
+        "speed": round(eff_speed, 3),
+        "speed_method": speed_method,
         "out": str(out),
         "duration_s": round(len(wav) / SAMPLE_RATE, 3),
         "rms_dbfs": round(20 * np.log10(rms + 1e-10), 2),
@@ -241,6 +302,9 @@ def main(argv=None) -> int:
     ap.add_argument("--text", help="Swahili text to speak (at most ~30 s of audio)")
     ap.add_argument("--out", help="output WAV path (24 kHz mono PCM16)")
     ap.add_argument("--seed", type=int, default=None, help=f"random seed (default: the voice's recommended seed, else {DEFAULT_SEED})")
+    ap.add_argument("--speed", type=float, default=None,
+                    help=f"speaking speed multiplier ({MIN_SPEED}-{MAX_SPEED}; default: the voice's default_speed in voices.json). "
+                         "Applied via formant-preserving Rubber Band time-stretching because libneutts has no native speed control.")
     ap.add_argument("--release", default=None, help="Era release folder with the GGUF files (or ERA_RELEASE)")
     ap.add_argument("--voices-dir", default=str(DEFAULT_VOICES_DIR), help="voice bank folder containing voices.json")
     ap.add_argument("--threads", type=int, default=4, help="CPU threads (does not change the output)")
@@ -254,11 +318,14 @@ def main(argv=None) -> int:
     if args.list_voices:
         index = load_voice_index(voices_dir)
         for v in index["voices"]:
-            print(f"{v['name']:10s} {v['gender']:6s} {v.get('license', ''):12s} seed={v.get('recommended_seed', DEFAULT_SEED)}  {v.get('description', '')}")
+            sp = v.get("default_speed", 1.0)
+            print(f"{v['name']:10s} {v['gender']:6s} {v.get('license', ''):12s} seed={v.get('recommended_seed', DEFAULT_SEED)} speed={sp:.2f}  {v.get('description', '')}")
         return 0
     missing = [k for k in ("voice", "text", "out") if not getattr(args, k)]
     if missing:
         ap.error("missing required arguments: " + ", ".join("--" + m for m in missing))
+    if args.speed is not None and not (MIN_SPEED <= args.speed <= MAX_SPEED):
+        ap.error(f"--speed must be between {MIN_SPEED} and {MAX_SPEED}")
 
     try:
         entry = resolve_voice(voices_dir, args.voice)
@@ -267,12 +334,12 @@ def main(argv=None) -> int:
     seed = args.seed if args.seed is not None else int(entry.get("recommended_seed", DEFAULT_SEED))
     info = synthesize(args.voice, args.text, Path(args.out), seed=seed, release=args.release,
                       voices_dir=voices_dir, n_threads=args.threads, apply_fixed=not args.no_fixed_settings,
-                      use_cached_voice=not args.from_ref_wav)
+                      use_cached_voice=not args.from_ref_wav, speed=args.speed)
     if args.json:
         print(json.dumps(info, ensure_ascii=False, indent=2))
     else:
-        print(f"wrote {info['out']} | voice={info['voice']} seed={info['seed']} {info['duration_s']} s "
-              f"{info['rms_dbfs']} dBFS | sha256={info['sha256'][:16]}")
+        print(f"wrote {info['out']} | voice={info['voice']} seed={info['seed']} speed={info['speed']} ({info['speed_method']}) "
+              f"{info['duration_s']} s {info['rms_dbfs']} dBFS | sha256={info['sha256'][:16]}")
         if info["rms_dbfs"] < -45:
             print("warning: output is near-silent; try another --seed", file=sys.stderr)
     return 0

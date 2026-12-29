@@ -34,7 +34,8 @@
   },
   "speaking_rate": {
     "syllables_per_s": 6.21,
-    "words_per_s": 2.44
+    "words_per_s": 2.44,
+    "effective_syllables_per_s": 5.59
   },
   "metrics": {
     "screening_clips": 24,
@@ -57,5 +58,6 @@
     "temperature": 0.3,
     "cfg_steps": 6
   },
-  "model": "Era v2 (fixed inference settings), release era-v2.1-release"
+  "model": "Era v2 (fixed inference settings), release era-v2.1-release",
+  "default_speed": 0.9
 }

@@ -17,15 +17,15 @@
     "sample_rate": 24000,
     "channels": 1,
     "subtype": "PCM_16",
-    "duration_s": 7.77,
-    "processing": "24 kHz mono; leading/trailing silence trimmed with 80 ms padding; active-speech RMS normalized to -20 dBFS (peak limited to -1 dBFS); 5 ms fades",
-    "sha256": "7c88220e10bef3c19c39b796d10e52de89897449fd709b57493dd7cc04f80463"
+    "duration_s": 6.1,
+    "processing": "24 kHz mono; leading/trailing silence trimmed (80 ms padding); internal pauses capped at 250 ms; active-speech RMS normalized to -20 dBFS (peak limited to -1 dBFS); 5 ms fades",
+    "sha256": "955f3293e6b9d46250785324d5cf2f8c21e96426ff81fdc9a7620752f397bb20"
   },
   "ref_text": "Wakati huo brazil walikuwa na mazinho na garincha",
   "voice_file": {
     "file": "voice.mtv",
     "format": "NeuTTS Mini voice encoding (MTV1), written by add_voice(..., save_as=...)",
-    "sha256": "bdd70568eb6482e1464f8419206a47b062def56e3d694f38e5528da4414e9ea5"
+    "sha256": "0ac2c83a287c436e75b196589cedf3a85215af9dedc79a73c5d03ac98bb9a19a"
   },
   "f0_hz": {
     "output_median": 152.9,
@@ -34,7 +34,8 @@
   },
   "speaking_rate": {
     "syllables_per_s": 4.86,
-    "words_per_s": 1.91
+    "words_per_s": 1.91,
+    "effective_syllables_per_s": 5.35
   },
   "metrics": {
     "screening_clips": 24,
@@ -57,5 +58,6 @@
     "temperature": 0.3,
     "cfg_steps": 6
   },
-  "model": "Era v2 (fixed inference settings), release era-v2.1-release"
+  "model": "Era v2 (fixed inference settings), release era-v2.1-release",
+  "default_speed": 1.1
 }

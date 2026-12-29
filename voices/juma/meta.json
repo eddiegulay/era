@@ -17,15 +17,15 @@
     "sample_rate": 24000,
     "channels": 1,
     "subtype": "PCM_16",
-    "duration_s": 8.208,
-    "processing": "24 kHz mono; leading/trailing silence trimmed with 80 ms padding; active-speech RMS normalized to -20 dBFS (peak limited to -1 dBFS); 5 ms fades",
-    "sha256": "59cf8afc5b556ec6578075768c2e9666457a2d32f0e5517548cfec061b92bc4b"
+    "duration_s": 6.635,
+    "processing": "24 kHz mono; leading/trailing silence trimmed (80 ms padding); internal pauses capped at 250 ms; active-speech RMS normalized to -20 dBFS (peak limited to -1 dBFS); 5 ms fades",
+    "sha256": "ec4967f3f50134086437b768599b37044e3691c1c2d7e80aae6185d3a103576e"
   },
   "ref_text": "ini kasema kuwa hiyo ni aslimia tisini na tatu peke yake pia",
   "voice_file": {
     "file": "voice.mtv",
     "format": "NeuTTS Mini voice encoding (MTV1), written by add_voice(..., save_as=...)",
-    "sha256": "b70878e965a07e177a023611cddbe0ed5c09e5afdbabe971ec3ea4736fac63a0"
+    "sha256": "74e02f2fa02b941bb3c8cc5af4bcfb0515a6d60292a989a6a8f68622458847fd"
   },
   "f0_hz": {
     "output_median": 179.8,
@@ -34,7 +34,8 @@
   },
   "speaking_rate": {
     "syllables_per_s": 5.2,
-    "words_per_s": 2.05
+    "words_per_s": 2.05,
+    "effective_syllables_per_s": 5.41
   },
   "metrics": {
     "screening_clips": 24,
@@ -57,5 +58,6 @@
     "temperature": 0.3,
     "cfg_steps": 6
   },
-  "model": "Era v2 (fixed inference settings), release era-v2.1-release"
+  "model": "Era v2 (fixed inference settings), release era-v2.1-release",
+  "default_speed": 1.04
 }

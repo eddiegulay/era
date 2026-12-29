@@ -13,16 +13,18 @@
       "name": "neema",
       "dir": "neema",
       "gender": "female",
-      "source": "cv_sw_sanifu",
-      "speaker_id": "cv27_spk_0009",
-      "license": "CC0 1.0",
+      "source": "sartify",
+      "speaker_id": "sartify_spk_0011",
+      "license": "CC BY-SA 4.0",
       "ref_wav": "ref.wav",
       "ref_txt": "ref.txt",
       "voice_file": "voice.mtv",
       "recommended_seed": 42,
       "cer_seed42": 0.0498,
       "consistency_campplus": 0.8289,
-      "f0_median_hz": 205.0
+      "f0_median_hz": 205.0,
+      "default_speed": 1.05,
+      "description": "Warm, natural-paced Tanzanian female voice (Sartify, ~229 Hz)"
     },
     {
       "name": "asha",
@@ -37,7 +39,9 @@
       "recommended_seed": 42,
       "cer_seed42": 0.0685,
       "consistency_campplus": 0.8444,
-      "f0_median_hz": 211.4
+      "f0_median_hz": 211.4,
+      "default_speed": 0.9,
+      "description": "Clear, steady Tanzanian female voice (Common Voice sw-baratz, ~211 Hz)"
     },
     {
       "name": "baraka",
@@ -52,7 +56,9 @@
       "recommended_seed": 42,
       "cer_seed42": 0.0353,
       "consistency_campplus": 0.8761,
-      "f0_median_hz": 152.9
+      "f0_median_hz": 152.9,
+      "default_speed": 1.1,
+      "description": "Deep, articulate Tanzanian male voice (Common Voice sw-baratz, ~153 Hz)"
     },
     {
       "name": "juma",
@@ -67,7 +73,9 @@
       "recommended_seed": 42,
       "cer_seed42": 0.0415,
       "consistency_campplus": 0.8778,
-      "f0_median_hz": 179.8
+      "f0_median_hz": 179.8,
+      "default_speed": 1.04,
+      "description": "Bright, expressive Tanzanian male voice (Common Voice sw-sanifu, ~180 Hz)"
     }
   ]
 }

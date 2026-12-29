@@ -1,126 +1,84 @@
-# Era
+# Era — Lightweight Tanzanian Swahili TTS
 
-Era is a text-to-speech model for natural Tanzanian Swahili, fine-tuned from [Neuphonic's NeuTTS Mini 1](https://huggingface.co/neuphonic/neutts-mini-1). It supports voice cloning from a short reference recording. This repository contains the dataset preparation pipeline, the Kaggle T4 training notebook, and the Swahili runtime patch. Training uses the [NeuTTS Mini 1 fine-tuning toolkit](https://github.com/ekremcet/neutts-mini-1-finetune).
+**Era** is a lightweight, CPU-friendly Tanzanian Swahili (`sw`) text-to-speech model fine-tuned from [Neuphonic NeuTTS Mini 1](https://huggingface.co/neuphonic/neutts-mini-1) (37M looped causal transformer + rectified-flow head, 24 kHz MiniDec decoder, Q8_0 GGUF ~128 MB total). It supports zero-shot voice cloning and four built-in Tanzanian preset voices.
 
-The pipeline passed a local end-to-end smoke test on 90 clips, including audit, alignment, short training, and Q8_0 GGUF export. Model weights, audio, and datasets are stored outside Git.
+## Results (Measured)
 
-## Dataset
+Evaluated with `faster-whisper-medium` (`float32`, `language="sw"`) on matched unseen-speaker clips:
 
-The initial cleaned corpus contains **14,898 clips, 18.61 hours, and 605 speakers**.
+| Release | Best Val Loss | Protocol CER (n=8) | Extended CER (n=96) | Extended CER (non-silent, n=92) | 10-Seed Silence Rate (248 clips) | Preset Voices Silence (96 clips) |
+|---|---:|---:|---:|---:|---:|---:|
+| **Era v2 (fixed CFG, current best)** | 1.6315 | **5.16%** | **13.26%** | **11.91%** | **1.61%** (4/248) | **0.0%** (0/96) |
+| Era v3 (R2 polish) | 1.6256 | 6.46% | 17.02% | 13.41% | 3.63% fixed / 6.45% exported | 0.0% (0/96) |
+| Era v4 (in training) | — | — | — | — | Target <1% (data & ref pause fixes) | — |
 
-| Source | Clips | Hours | Speakers | License |
+Fixed inference settings (baked into GGUF metadata): `steps=6`, `temp=0.3`, `voice=0.5`, `text=1.3` (v4 exports `temp=0.35`, `voice=0.65`).
+
+## Preset Voices
+
+| Voice | Gender | Style / Pitch | Default Speed | CER (seed 42) | License |
+|---|---|---|---:|---:|---|
+| `neema` | female | Warm, natural pace (~229 Hz) | `1.05` | 5.4% | CC BY-SA 4.0 |
+| `asha` | female | Clear, steady (~211 Hz) | `0.90` | 6.8% | CC0 1.0 |
+| `baraka` | male | Deep, articulate (~153 Hz) | `1.10` | 3.5% | CC0 1.0 |
+| `juma` | male | Bright, expressive (~180 Hz) | `1.04` | 4.1% | CC0 1.0 |
+
+See [`voices/README.md`](voices/README.md) for reference clips, cached `.mtv` files, and attribution.
+
+## Getting the Model
+
+1. Accept the base license at [`neuphonic/neutts-mini-1`](https://huggingface.co/neuphonic/neutts-mini-1) (for base weights / training) and obtain an Era release folder containing:
+   `neutts-backbone-q8_0.gguf`, `neutts-decoder-q8_0.gguf`, `neutts-voice-encoder-q8_0.gguf`, and `config.json`.
+2. Build or install the Swahili-patched `neutts` runtime (see `patches/neutts-swahili.patch` and `patches/neutts-silence-guard.patch`).
+3. Point `ERA_RELEASE=/path/to/release_sw` (or pass `--release`).
+
+## Quick Inference
+
+### CLI (fastest way to use preset voices + speed control)
+
+```bash
+python scripts/era_tts.py --list-voices
+python scripts/era_tts.py --voice neema --text "Habari za leo, karibu Tanzania." --out neema.wav
+python scripts/era_tts.py --voice baraka --text "Mvua kubwa inatarajiwa kunyesha." --speed 1.15 --out baraka.wav
+```
+
+### Python (reusing one loaded model for fast batch synthesis)
+
+```python
+import soundfile as sf
+from neutts import NeuTTSMini
+
+tts = NeuTTSMini("/path/to/release_sw", language="sw", seed=42, n_threads=4, neural_engine="off", watermark=False)
+tts.add_voice("neema", "voices/neema/voice.mtv", open("voices/neema/ref.txt").read().strip(), language="sw")
+
+wav = tts.infer("Karibu Tanzania, nchi yenye amani na lugha nzuri ya Kiswahili.", speaker="neema", language="sw")
+sf.write("out.wav", wav, tts.sample_rate, subtype="PCM_16")
+tts.close()
+```
+
+> **Pace & emotion notes:** `libneutts` has no native speed or emotion API. `scripts/era_tts.py --speed` (`0.7–1.5`) applies formant-preserving Rubber Band time-stretching on the 24 kHz waveform. For expressive styles (calm, newsreader, excited), enroll separate 5–8 s expressive reference clips as `.mtv` voices.
+
+## Fine-Tuning Process
+
+Training runs on a free Kaggle T4 GPU (estimated **~50–70 min** end-to-end) using [`notebooks/era_v4_t4.ipynb`](notebooks/era_v4_t4.ipynb) and the [`neutts-mini-1-finetune`](https://github.com/ekremcet/neutts-mini-1-finetune) toolkit:
+
+1. **Data cleaning during packing**: VAD-trim edges to ≤ 0.12 s, cap internal pauses > 0.35 s to 0.30 s, filter speaking-rate outliers (< 3.2 or > 8.0 active syll/s) and high-silence clips (> 35%), drop slow/silent outlier speakers, and cap per-speaker clips at 2,500 for balanced pacing.
+2. **Backbone fine-tuning**: Swahili added as language index 9 (`r50 = 3.83`), R1 `lr = 3.5e-5` (up to 2,400 steps), optional R2 MiniDec perceptual polish `lr = 1.2e-5` (up to 1,200 steps, kept only if val loss strictly improves), zero event label smoothing, mild dropout (`drop-ref = 0.03`, `drop-text = 0.10`), eval every 150 steps, automatic early stopping (`patience = 4`), and interrupt-safe best-checkpoint pinning.
+3. **Export & verification**: Q8_0 GGUF export with silence-robust CFG defaults and an automatic 24-sentence × 3-seed (72-clip) silence check.
+
+Detailed dataset preparation scripts and Kaggle setup notes live in [`docs/pipeline_notes.md`](docs/pipeline_notes.md) and [`docs/kaggle_guide.md`](docs/kaggle_guide.md).
+
+## Data Used
+
+| Source | Raw Cleaned Clips | Hours | Speakers | License |
 |---|---:|---:|---:|---|
-| [Sartify Kiswahili ASR challenge evaluation set](https://huggingface.co/datasets/sartifyllc/kiswahili-asr-challenge-eval) | 2,758 | 4.27 | 570 | CC BY-SA 4.0 |
-| Common Voice 27.0 `sw-baratz` (Mainland Tanzania), from [geraldamasi/common-voice-27-swahili](https://huggingface.co/datasets/geraldamasi/common-voice-27-swahili) | 11,130 | 13.02 | 11 | CC0 1.0 |
-| Common Voice 27.0 `sw-sanifu` (Standard Swahili), same source | 1,010 | 1.33 | 24 | CC0 1.0 |
-| **Total** | **14,898** | **18.61** | **605** | |
+| [Sartify Kiswahili ASR Challenge Eval](https://huggingface.co/datasets/sartifyllc/kiswahili-asr-challenge-eval) | 2,669 train + 89 val | 4.27 | 570 | CC BY-SA 4.0 |
+| Mozilla Common Voice 27.0 `sw-baratz` ([geraldamasi/common-voice-27-swahili](https://huggingface.co/datasets/geraldamasi/common-voice-27-swahili)) | 11,015 train + 115 val | 13.02 | 11 | CC0 1.0 |
+| Mozilla Common Voice 27.0 `sw-sanifu` ([geraldamasi/common-voice-27-swahili](https://huggingface.co/datasets/geraldamasi/common-voice-27-swahili)) | 824 train + 186 val | 1.32 | 24 | CC0 1.0 |
+| **Total (pre-v4 filtering)** | **14,508 train + 390 val** | **18.61** | **605** | — |
 
-- `train.jsonl`: 14,508 clips, 18.03 hours, 597 speakers.
-- `val.jsonl`: 390 clips, 0.58 hours, 8 held-out speakers (4 male, 4 female), with no speaker overlap with training.
+## License
 
-Sartify has no speaker labels, so its clips are clustered using WeSpeaker CAM++ embeddings (average-linkage clustering, cosine distance threshold 0.45). Gender labels are estimated from median YIN pitch, with two declared Common Voice labels restored manually. Sartify speaker counts are therefore estimates.
-
-Audio is 24 kHz mono PCM16 WAV, 1.5–15 seconds per clip. Leading and trailing silence is trimmed with 150 ms padding, and peaks are normalized to −1 dB. Clips with an SNR proxy below 16 dB are removed; the median SNR is 29.8 dB. Every retained speaker has multiple clips and a 3–7 second reference clip. Text is normalized to Unicode NFC with ASCII apostrophes, punctuation is preserved, and transcripts containing digits are discarded.
-
-Two Common Voice speakers account for roughly 12 hours. Training therefore uses balanced sampling across speakers and a 50% male sampling share.
-
-## Base model audit
-
-On the 390 validation transcripts, the base tokenizer had **`unk_frac = 0.0`**, and the verified Swahili timing parameter was **`r50 = 3.83`**. The exported model adds `sw` at language index 9.
-
-## Setup
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-## Prepare the dataset
-
-Run commands from the repository root. Data is stored in `data/` by default. Set `ERA_DATA_DIR` to use another directory. Git does not track this data.
-
-```bash
-python scripts/download_data.py
-python scripts/audit_raw.py
-
-# Sartify: filter, embed with CAM++, cluster speakers, and export
-python scripts/process_sartify.py
-python scripts/export_sartify.py
-
-# Common Voice 27.0
-python scripts/process_cv27.py
-
-# Final SNR filtering and speaker-disjoint split
-python scripts/check_post_trim_snr.py
-python scripts/build_final_manifests.py
-
-# Package into a few files for Kaggle
-python scripts/pack_parquet.py --output-dir data/parquet
-```
-
-The download script for Common Voice downloads the full archive and extracts only the selected clips. If you already have an extracted Common Voice corpus, run `python scripts/select_cv27.py --help`. That candidate-selection step was originally run interactively and has been reconstructed; rebuilding may produce slightly different counts.
-
-Each final manifest row contains `id`, `audio_path`, `text`, `speaker_id`, `gender`, `source`, and `snr_proxy_db`. The final filtering step deletes rejected WAV files produced by the earlier processing steps.
-
-## Train on Kaggle
-
-1. Upload the files in `data/parquet/` as a private Kaggle dataset named `tanzanian-swahili-tts-parquet`.
-2. Import [notebooks/era_neutts_mini_1_swahili_t4.ipynb](notebooks/era_neutts_mini_1_swahili_t4.ipynb), attach the dataset, select **GPU T4** and enable **Internet**.
-3. Optionally set `SMOKE_TEST = True` for a short check.
-4. Set `SMOKE_TEST = False` and run **Save Version → Save & Run All (Commit)**.
-
-The notebook runs the base-model audit, MMS forced alignment and latent packing, 12,000 steps of backbone training, and an optional 2,000-step perceptual refinement. It then averages the selected checkpoints, exports Q8_0 GGUF files, builds the patched runtime, and synthesizes two Swahili samples. See the [Kaggle guide](docs/kaggle_guide.md).
-
-## Era v2
-
-[notebooks/era_v2_t4.ipynb](notebooks/era_v2_t4.ipynb) retrains from the base model to address v1 overfitting: v1 used a learning rate of 1e-4, reached its best validation loss at step 1,500, and then worsened, while its checkpoint pruner deleted the best checkpoint. v1 remains available as a baseline. Attach `edgargulay/tanzanian-swahili-tts-parquet`; v2 defaults to `/kaggle/input/datasets/edgargulay/tanzanian-swahili-tts-parquet` and retains automatic detection.
-
-| Setting | Round 1 | Round 2 |
-|---|---:|---:|
-| Starting weights | Base NeuTTS Mini 1 | EMA weights of best Round 1 |
-| Learning rate | 3e-5 | 1e-5 |
-| Maximum steps | 4,000 | 2,000 |
-| Warmup steps | 150 | 150 |
-| Periodic save / validation | Every 500 / 250 steps | Every 500 / 250 steps |
-| Pinned best checkpoint | `/kaggle/working/best_r1/` | `/kaggle/working/best_r2/` |
-
-Round 2 uses one third of the Round 1 learning rate to add perceptual refinement without restarting overfitting. Both rounds use `--drop-ref-p 0.10 --drop-text-p 0.15 --ev-label-smoothing 0.05`, checked against the toolkit's actual arguments before training. The upstream toolkit recommends a reference dropout of 0.05 and notes that event label smoothing hurt timing accuracy, so compare the resulting audio with v1. Validation disables dropout and label smoothing, as in v1.
-
-The notebook parses `[val step N] loss=...` from the trainer. In addition to periodic saves, the trainer saves whenever validation reaches a new minimum, including between 500-step saves, so the lowest validation loss always has a matching checkpoint. The notebook copies that checkpoint before pruning and retains the last two checkpoints in each run directory. Each round stops after four consecutive validations without improvement. Training also stops after 10.5 hours to leave time for export within Kaggle's 12-hour limit.
-
-The release in `/kaggle/working/release_sw/` exports a single checkpoint: the best Round 2 checkpoint if its validation loss is lower than the best Round 1 checkpoint, otherwise the best Round 1 checkpoint. The selected round and step are recorded in `release_sw/era_selection.json`. Evaluation samples use this release. Round 2's perceptual STFT and Mel terms are not part of the validation loss, so use the audio samples as well when comparing models.
-
-Validate the notebook and checkpoint logic with:
-
-```bash
-python -m pytest -q tests/test_era_v2.py
-```
-
-## Swahili runtime
-
-The [Swahili runtime patch](patches/neutts-swahili.patch) adds `language="sw"` to Neuphonic's C++ runtime and passes non-empty Swahili text through directly. The runtime does not spell out Swahili numbers, so write numbers as words in synthesis text. The Kaggle notebook applies the same patch automatically.
-
-```bash
-git clone https://github.com/neuphonic/neutts.git third_party/neutts
-python scripts/patch_runtime.py third_party/neutts
-pip install scikit-build-core cmake ninja
-pip install third_party/neutts
-```
-
-## Repository layout
-
-| Path | Contents |
-|---|---|
-| `scripts/` | Download, audit, cleaning, speaker clustering, splitting, Parquet packing, and runtime patching |
-| `notebooks/` | Kaggle T4 fine-tuning notebooks (v1 and v2) |
-| `tests/` | Notebook and checkpoint-selection tests |
-| `patches/` | Swahili patch for the NeuTTS runtime |
-| `docs/` | Kaggle usage guide |
-| `licenses/` | Upstream license texts |
-
-## License and attribution
-
-Era is a derivative fine-tune of **NeuTTS Mini 1 by Neuphonic Limited**. The base model and its derivatives are distributed under the [NeuTTS Open License 1.1](licenses/NeuTTS-Open-License-1.1.txt), which permits research use and limited commercial use and requires a paid license for commercial deployments above its revenue threshold. Any distribution of Era weights or modified NeuTTS runtime code must retain the upstream license and attribution notices and mark modified files. See the [upstream third-party notices](https://huggingface.co/neuphonic/neutts-mini-1/blob/main/THIRD_PARTY_NOTICES.md) for components such as Qwen3-TTS.
-
-The [fine-tuning toolkit](https://github.com/ekremcet/neutts-mini-1-finetune) by Ekrem Cetinkaya is [MIT licensed](licenses/neutts-mini-1-finetune-MIT.txt). Training data comes from Sartify (CC BY-SA 4.0) and Mozilla Common Voice (CC0 1.0); speaker clustering uses [WeSpeaker CAM++](https://huggingface.co/Wespeaker/wespeaker-voxceleb-campplus). Review these terms before redistributing datasets or model weights.
+- **Era weights & derivative model**: [NeuTTS Open License 1.1](licenses/NeuTTS-Open-License-1.1.txt) (voice encoder: Apache 2.0).
+- **Fine-tuning toolkit**: [MIT](licenses/neutts-mini-1-finetune-MIT.txt).
+- **Repository code & scripts**: MIT.
