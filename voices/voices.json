@@ -2,30 +2,14 @@
   "version": 1,
   "language": "sw",
   "sample_rate": 24000,
+  "default_voice": "juma",
   "inference_settings": {
     "text_cfg": 1.3,
-    "voice_cfg": 0.5,
-    "temperature": 0.3,
+    "voice_cfg": 0.65,
+    "temperature": 0.35,
     "cfg_steps": 6
   },
   "voices": [
-    {
-      "name": "neema",
-      "dir": "neema",
-      "gender": "female",
-      "source": "sartify",
-      "speaker_id": "sartify_spk_0011",
-      "license": "CC BY-SA 4.0",
-      "ref_wav": "ref.wav",
-      "ref_txt": "ref.txt",
-      "voice_file": "voice.mtv",
-      "recommended_seed": 42,
-      "cer_seed42": 0.0498,
-      "consistency_campplus": 0.8289,
-      "f0_median_hz": 205.0,
-      "default_speed": 1.05,
-      "description": "Warm, natural-paced Tanzanian female voice (Sartify, ~229 Hz)"
-    },
     {
       "name": "asha",
       "dir": "asha",
@@ -37,11 +21,12 @@
       "ref_txt": "ref.txt",
       "voice_file": "voice.mtv",
       "recommended_seed": 42,
-      "cer_seed42": 0.0685,
-      "consistency_campplus": 0.8444,
-      "f0_median_hz": 211.4,
+      "f0_median_hz": 210.0,
       "default_speed": 0.9,
-      "description": "Clear, steady Tanzanian female voice (Common Voice sw-baratz, ~211 Hz)"
+      "description": "Clear, steady Tanzanian female voice (Common Voice sw-baratz, ~210 Hz)",
+      "mms_cer": 0.0276,
+      "utmos": 3.3,
+      "voice_file_backbone_sha256": "e792594d6e68c480394b8101356bf5c9983c90056b3445dbad955fc7065c3677"
     },
     {
       "name": "baraka",
@@ -54,11 +39,12 @@
       "ref_txt": "ref.txt",
       "voice_file": "voice.mtv",
       "recommended_seed": 42,
-      "cer_seed42": 0.0353,
-      "consistency_campplus": 0.8761,
-      "f0_median_hz": 152.9,
+      "f0_median_hz": 155.5,
       "default_speed": 1.1,
-      "description": "Deep, articulate Tanzanian male voice (Common Voice sw-baratz, ~153 Hz)"
+      "description": "Deep, articulate Tanzanian male voice (Common Voice sw-baratz, ~156 Hz)",
+      "mms_cer": 0.0155,
+      "utmos": 3.24,
+      "voice_file_backbone_sha256": "e792594d6e68c480394b8101356bf5c9983c90056b3445dbad955fc7065c3677"
     },
     {
       "name": "juma",
@@ -71,11 +57,12 @@
       "ref_txt": "ref.txt",
       "voice_file": "voice.mtv",
       "recommended_seed": 42,
-      "cer_seed42": 0.0415,
-      "consistency_campplus": 0.8778,
-      "f0_median_hz": 179.8,
+      "f0_median_hz": 183.8,
       "default_speed": 1.04,
-      "description": "Bright, expressive Tanzanian male voice (Common Voice sw-sanifu, ~180 Hz)"
+      "description": "Bright, expressive Tanzanian male voice (Common Voice sw-sanifu, ~184 Hz)",
+      "mms_cer": 0.0176,
+      "utmos": 3.75,
+      "voice_file_backbone_sha256": "e792594d6e68c480394b8101356bf5c9983c90056b3445dbad955fc7065c3677"
     }
   ]
 }

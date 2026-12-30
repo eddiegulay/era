@@ -6,8 +6,7 @@
   "source": "cv_sw_baratz",
   "source_split": "train",
   "speaker_id": "cv27_spk_0005",
-  "reference_clip_id": "cv27_common_voice_sw_31997645",
-  "ref_idx": 1,
+  "reference_clip_id": "cv27_common_voice_sw_31997338",
   "license": "CC0 1.0",
   "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
   "attribution": "Mozilla Common Voice 27.0 Swahili (via geraldamasi/common-voice-27-swahili), CC0 1.0",
@@ -17,47 +16,45 @@
     "sample_rate": 24000,
     "channels": 1,
     "subtype": "PCM_16",
-    "duration_s": 4.57,
-    "processing": "24 kHz mono; leading/trailing silence trimmed with 80 ms padding; active-speech RMS normalized to -20 dBFS (peak limited to -1 dBFS); 5 ms fades",
-    "sha256": "8eefd5c3c08b51d8466a250bfb30378f3510a9f6c25fd481908119a7be0daaa2"
+    "duration_s": 3.7,
+    "processing": "Unmodified reference clip exported by the Era v5 Kaggle run (24 kHz mono)",
+    "sha256": "f5f207fa952483b3b194aa5dd448adf895fcbd5dd40cf9f52a6477231da74081"
   },
-  "ref_text": "Yule mjamaa ni hayawani sana, tabia zake ni za kihayawani",
+  "ref_text": "Hayawani ni kiarabu sio, na ni Kiswahili pia.",
   "voice_file": {
     "file": "voice.mtv",
     "format": "NeuTTS Mini voice encoding (MTV1), written by add_voice(..., save_as=...)",
-    "sha256": "9b0981ff142f0427d5eeb860f6bd3c1a2f3390eef2940b730d64520a608bd91c"
+    "sha256": "3813f7d8ddf262023483458a100a39356ba605b8758b39cb054edb445b19c447",
+    "backbone_sha256": "e792594d6e68c480394b8101356bf5c9983c90056b3445dbad955fc7065c3677"
   },
   "f0_hz": {
-    "output_median": 211.4,
-    "output_std": 7.5,
-    "reference_median": 206.5
+    "output_median": 210.0,
+    "output_std": 34.6,
+    "reference_median": 199.3
   },
   "speaking_rate": {
-    "syllables_per_s": 6.21,
-    "words_per_s": 2.44,
-    "effective_syllables_per_s": 5.59
+    "syllables_per_s": 6.46,
+    "evaluation_release": "Era v5 compressed release_sw"
   },
   "metrics": {
-    "screening_clips": 24,
+    "screening_clips": 3,
     "silent_clips": 0,
     "silence_rate": 0.0,
-    "cer_seed42": 0.0685,
-    "wer_seed42": 0.4286,
-    "cer_seed42_max_clip": 0.127,
-    "asr_clips_seed42": 8,
-    "ref_similarity_campplus": 0.5741,
-    "ref_similarity_wespeaker": 0.6897,
-    "consistency_campplus": 0.8444,
-    "consistency_wespeaker": 0.8136,
-    "consistency_min_campplus": 0.6887
+    "evaluation_clips": 96,
+    "mms_cer": 0.0276,
+    "whisper_large_cer": 0.0365,
+    "evaluation_silent_clips": 0,
+    "utmos": 3.3,
+    "utmos_clips": 6,
+    "cer_evaluation_release": "Era v5 compressed release_sw"
   },
   "recommended_seed": 42,
   "inference_settings": {
     "text_cfg": 1.3,
-    "voice_cfg": 0.5,
-    "temperature": 0.3,
+    "voice_cfg": 0.65,
+    "temperature": 0.35,
     "cfg_steps": 6
   },
-  "model": "Era v2 (fixed inference settings), release era-v2.1-release",
+  "model": "Era v5 8-bit (e_even_3e-4@1000), release_8bit",
   "default_speed": 0.9
 }

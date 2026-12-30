@@ -14,7 +14,7 @@ sf = pytest.importorskip("soundfile")
 ROOT = Path(__file__).resolve().parents[1]
 VOICES = ROOT / "voices"
 CLI = ROOT / "scripts" / "era_tts.py"
-EXPECTED = {"neema": "female", "asha": "female", "baraka": "male", "juma": "male"}
+EXPECTED = {"asha": "female", "baraka": "male", "juma": "male"}
 LICENSES = {"CC0 1.0", "CC BY-SA 4.0"}
 
 
@@ -44,10 +44,12 @@ def test_index_schema():
     assert index["sample_rate"] == 24000
     assert index["language"] == "sw"
     names = [v["name"] for v in index["voices"]]
-    assert len(names) == len(set(names)) == 4
+    assert len(names) == len(set(names)) == 3
     assert set(names) == set(EXPECTED)
     genders = [v["gender"] for v in index["voices"]]
-    assert genders.count("female") == 2 and genders.count("male") == 2
+    assert genders.count("female") == 1 and genders.count("male") == 2
+    assert index["default_voice"] == "juma" == load_cli().DEFAULT_VOICE
+    assert {p.name for p in VOICES.iterdir() if p.is_dir()} == set(EXPECTED)
     for v in index["voices"]:
         for key in ("name", "dir", "gender", "source", "speaker_id", "license", "recommended_seed"):
             assert key in v, f"{v.get('name')}: missing {key}"
@@ -73,7 +75,8 @@ def test_voice_files_and_meta(name):
     assert info.samplerate == 24000
     assert info.channels == 1
     assert info.subtype == "PCM_16"
-    assert 3.0 <= info.duration <= 15.0
+    # v5 cleans clips down to 1.5 s; Juma's reference is 2.46 s.
+    assert 1.5 <= info.duration <= 15.0
     audio, _ = sf.read(str(ref), dtype="float32")
     assert float(abs(audio).max()) <= 10 ** (-1 / 20) + 1e-3
 
@@ -96,7 +99,10 @@ def test_voice_files_and_meta(name):
     assert meta["ref_text"] == transcript
     assert meta["recommended_seed"] == entry["recommended_seed"]
     assert meta["metrics"]["silence_rate"] == 0.0
-    assert 0.0 <= meta["metrics"]["cer_seed42"] < 0.15
+    assert 0.0 <= meta["metrics"]["mms_cer"] < 0.15
+    assert meta["metrics"]["mms_cer"] == entry["mms_cer"]
+    assert meta["metrics"]["evaluation_silent_clips"] == 0
+    assert meta["default_speed"] == entry["default_speed"]
     assert meta["f0_hz"]["output_median"] > 50
     assert meta["ref_wav"]["sha256"] == sha256(ref)
     assert meta["voice_file"]["sha256"] == sha256(mtv)
@@ -140,15 +146,16 @@ def test_same_seed_is_bit_identical(name, tmp_path):
 
 
 @needs_runtime
-def test_cached_voice_matches_reference_encoding(tmp_path):
+@pytest.mark.parametrize("name", sorted(EXPECTED))
+def test_cached_voice_matches_reference_encoding(tmp_path, name):
     a, b = tmp_path / "mtv.wav", tmp_path / "ref.wav"
-    base = [sys.executable, str(CLI), "--voice", "asha", "--text", "Karibu Tanzania.", "--seed", "7"]
+    base = [sys.executable, str(CLI), "--voice", name, "--text", "Karibu Tanzania.", "--seed", "7"]
     assert subprocess.run(base + ["--out", str(a)], capture_output=True).returncode == 0
     assert subprocess.run(base + ["--out", str(b), "--from-ref-wav"], capture_output=True).returncode == 0
     assert a.read_bytes() == b.read_bytes()
 
 def test_cli_rejects_invalid_speed():
-    res = subprocess.run([sys.executable, str(CLI), "--voice", "neema", "--text", "Habari",
+    res = subprocess.run([sys.executable, str(CLI), "--voice", "juma", "--text", "Habari",
                           "--speed", "2.5", "--out", "/tmp/era_bad_speed.wav"],
                          capture_output=True, text=True)
     assert res.returncode != 0
@@ -161,7 +168,7 @@ def test_speed_control_scales_duration(tmp_path):
     fast = tmp_path / "fast.wav"
     text = "Karibu Tanzania, nchi yenye amani na lugha nzuri ya Kiswahili."
     for sp, out in [("0.85", slow), ("1.15", fast)]:
-        res = subprocess.run([sys.executable, str(CLI), "--voice", "neema", "--text", text,
+        res = subprocess.run([sys.executable, str(CLI), "--voice", "juma", "--text", text,
                               "--seed", "42", "--speed", sp, "--out", str(out)],
                              capture_output=True, text=True)
         assert res.returncode == 0, res.stderr
@@ -169,3 +176,48 @@ def test_speed_control_scales_duration(tmp_path):
     d_fast = sf.info(str(fast)).duration
     ratio = d_slow / d_fast
     assert 1.25 <= ratio <= 1.45, f"expected ~1.35x duration ratio, got {ratio:.2f}"
+
+
+def test_cli_defaults_to_juma(monkeypatch, tmp_path):
+    cli = load_cli()
+    calls = []
+
+    def fake_synthesize(voice, text, out, **kwargs):
+        calls.append(voice)
+        return {"rms_dbfs": -20.0}
+
+    monkeypatch.setattr(cli, "synthesize", fake_synthesize)
+    args = ["--text", "Habari", "--out", str(tmp_path / "out.wav"), "--json"]
+    assert cli.main(args) == 0
+    assert cli.main(args + ["--voice", "asha"]) == 0
+    assert calls == ["juma", "asha"]
+    with pytest.raises(SystemExit):
+        cli.main(args + ["--voice", ""])
+
+
+@pytest.mark.parametrize("voice_cfg,temp,rewrite", [
+    (0.5, 0.3, False),   # legacy fixed settings
+    (0.65, 0.35, False), # exported v4/v5 settings
+    (0.8, 0.5, True),    # other settings fall back to legacy fixed settings
+])
+def test_release_inference_settings(tmp_path, monkeypatch, voice_cfg, temp, rewrite):
+    import contextlib
+    import struct
+
+    cli = load_cli()
+    found = {"minitts.settings.text": 1.3, "minitts.settings.voice": voice_cfg,
+             "minitts.settings.temp": temp, "minitts.settings.steps": 6}
+    data = bytearray()
+    for key, value in found.items():
+        k = key.encode()
+        _, vt = cli.FIXED_SETTINGS[key]
+        data += struct.pack("<Q", len(k)) + k + struct.pack("<I", vt)
+        data += struct.pack("<d" if vt == 12 else "<I", value)
+    (tmp_path / cli.RELEASE_FILES[0]).write_bytes(data)
+    with contextlib.ExitStack() as stack:
+        prepared, settings = cli.prepare_release_dir(tmp_path, True, stack)
+        assert (prepared != tmp_path) == rewrite
+        if not rewrite:
+            assert settings == found
+        else:
+            assert cli.settings_match(settings)

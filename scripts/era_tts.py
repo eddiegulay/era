@@ -3,7 +3,7 @@
 
 Examples:
     python scripts/era_tts.py --list-voices
-    python scripts/era_tts.py --voice neema --text "Habari, karibu Tanzania." --out hello.wav
+    python scripts/era_tts.py --voice juma --text "Habari, karibu Tanzania." --out hello.wav
     python scripts/era_tts.py --voice baraka --text "Karibu Tanzania." --speed 1.1 --out baraka.wav
 
 Speed control note:
@@ -27,7 +27,9 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_VOICES_DIR = REPO_ROOT / "voices"
+DEFAULT_VOICE = "juma"
 DEFAULT_RELEASE_CANDIDATES = [
+    REPO_ROOT / "release_8bit",
     REPO_ROOT / "release_sw",
     Path("/workspace/era-v2.1-release"),
 ]
@@ -169,11 +171,20 @@ def import_neutts():
     raise ImportError("neutts runtime not found; install the patched neutts package or set ERA_RUNTIME to its folder")
 
 
+# Settings exported with the later Era releases (v4 and v5).
+EXPORTED_SETTINGS = {
+    "minitts.settings.text": 1.3,
+    "minitts.settings.voice": 0.65,
+    "minitts.settings.temp": 0.35,
+    "minitts.settings.steps": 6,
+}
+
+
 def prepare_release_dir(release: Path, apply_fixed: bool, stack) -> tuple[Path, dict]:
     """Return a model folder whose backbone carries the fixed settings."""
     backbone = release / "neutts-backbone-q8_0.gguf"
     found = read_gguf_settings(backbone)
-    if settings_match(found) or not apply_fixed:
+    if settings_match(found) or found == EXPORTED_SETTINGS or not apply_fixed:
         return release, found
     tmp = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="era_tts_")))
     for f in RELEASE_FILES:
@@ -352,6 +363,14 @@ def synthesize(voice: str, text: str, out: Path, seed: int = DEFAULT_SEED, relea
                              neural_engine="off", watermark=False, telemetry=False)
             voice_source = "ref_wav"
             cached = entry["_voice_file"]
+            # Saved voice encodings depend on the release's backbone. Re-encode
+            # the reference for another release when its voice encoder is present.
+            cache_backbone = entry.get("voice_file_backbone_sha256")
+            if (use_cached_voice and cached.is_file() and cache_backbone
+                    and entry["_ref_wav"].is_file()
+                    and (release_dir / RELEASE_FILES[2]).is_file()
+                    and sha256(release_dir / RELEASE_FILES[0]) != cache_backbone):
+                use_cached_voice = False
             if use_cached_voice and cached.is_file():
                 tts.add_voice(entry["name"], str(cached), transcript, language="sw")
                 voice_source = "voice.mtv"
@@ -389,7 +408,7 @@ def synthesize(voice: str, text: str, out: Path, seed: int = DEFAULT_SEED, relea
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Synthesize Tanzanian Swahili speech with an Era preset voice.")
-    ap.add_argument("--voice", help="preset voice name (see --list-voices)")
+    ap.add_argument("--voice", default=None, help=f"preset voice name (default: default_voice in voices.json, or {DEFAULT_VOICE}; see --list-voices)")
     ap.add_argument("--text", help="Swahili text to speak (at most ~30 s of audio)")
     ap.add_argument("--out", help="output WAV path (24 kHz mono PCM16)")
     ap.add_argument("--seed", type=int, default=None, help=f"random seed (default: the voice's recommended seed, else {DEFAULT_SEED})")
@@ -413,13 +432,15 @@ def main(argv=None) -> int:
             sp = v.get("default_speed", 1.0)
             print(f"{v['name']:10s} {v['gender']:6s} {v.get('license', ''):12s} seed={v.get('recommended_seed', DEFAULT_SEED)} speed={sp:.2f}  {v.get('description', '')}")
         return 0
-    missing = [k for k in ("voice", "text", "out") if not getattr(args, k)]
+    missing = [k for k in ("text", "out") if not getattr(args, k)]
     if missing:
         ap.error("missing required arguments: " + ", ".join("--" + m for m in missing))
     if args.speed is not None and not (MIN_SPEED <= args.speed <= MAX_SPEED):
         ap.error(f"--speed must be between {MIN_SPEED} and {MAX_SPEED}")
 
     try:
+        if args.voice is None:
+            args.voice = load_voice_index(voices_dir).get("default_voice", DEFAULT_VOICE)
         entry = resolve_voice(voices_dir, args.voice)
     except (KeyError, FileNotFoundError) as e:
         ap.error(str(e.args[0]) if e.args else str(e))

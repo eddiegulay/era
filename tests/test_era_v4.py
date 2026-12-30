@@ -228,3 +228,50 @@ def test_v4_noise_floor_filter_drops_hissy_gaps(tmp_path):
     kept = [json.loads(l) for l in manifest.read_text().splitlines() if l.strip()]
     assert len(kept) == 1
     assert kept[0]["id"] == "c0"
+
+
+def test_v4_silence_check_imports_runtime(tmp_path, monkeypatch):
+    import sys
+    import types
+
+    calls = []
+
+    class FakeTTS:
+        def __init__(self, path, **kwargs):
+            calls.append(("init", kwargs["seed"]))
+
+        def add_voice(self, *args, **kwargs):
+            pass
+
+        def infer(self, *args, **kwargs):
+            return np.full(24000, 0.1, dtype=np.float32)
+
+        def close(self):
+            calls.append(("close",))
+
+    monkeypatch.setitem(sys.modules, "neutts", types.SimpleNamespace(NeuTTSMini=FakeTTS))
+    tree = ast.parse(cell_source(9))
+    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "evaluate_silence_rate_v4")
+    ns = {"Path": Path, "json": json, "RELEASE_DIR": tmp_path,
+          "KNOWN_HARD_PROMPTS": [("hard", "Karibu Tanzania.")],
+          "wav_rms_dbfs": lambda wav: (-20.0, 0.1, len(wav) / 24000)}
+    exec(compile(ast.Module(body=[fn], type_ignores=[]), str(NB_PATH), "exec"), ns)
+    report = ns["evaluate_silence_rate_v4"](
+        None, val_rows=[], ref_row={"audio_path": "ref.wav", "text": "Habari"},
+        eval_dir=tmp_path, n_samples=1, seeds=(42, 1))
+    assert report["total_clips"] == 2
+    assert report["silence_rate"] == 0.0
+    assert calls == [("init", 42), ("close",), ("init", 1), ("close",)]
+
+
+def test_v5_notebooks_are_valid():
+    for name in ("era_v5_data_ready.ipynb", "era_v5_t4.ipynb"):
+        nb = json.loads((NB_PATH.parent / name).read_text(encoding="utf-8"))
+        assert nb["nbformat"] == 4
+        for i, c in enumerate(nb["cells"]):
+            if c["cell_type"] != "code":
+                continue
+            src = "".join(c["source"])
+            if src.startswith("%%"):
+                src = src.partition(chr(10))[2]
+            ast.parse(src, filename=f"{name}#cell_{i}")
