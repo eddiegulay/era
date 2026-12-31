@@ -1,6 +1,6 @@
 # Era — Lightweight Tanzanian Swahili TTS
 
-**Era v6** is a lightweight, CPU-friendly Tanzanian Swahili (`sw`) text-to-speech model fine-tuned from [Neuphonic NeuTTS Mini 1](https://huggingface.co/neuphonic/neutts-mini-1) (37M looped causal transformer + rectified-flow head, 24 kHz MiniDec decoder). It supports zero-shot voice cloning and four built-in voices: **Jasmine**, **Lily**, **Magnolia** and **Gardenia** (default: Jasmine).
+**Era v6** is a lightweight, CPU-friendly Tanzanian Swahili (`sw`) text-to-speech model fine-tuned from [Neuphonic NeuTTS Mini 1](https://huggingface.co/neuphonic/neutts-mini-1) (37M looped causal transformer + rectified-flow head, 24 kHz MiniDec decoder). It supports zero-shot voice cloning and four built-in voices: **Basil**, **Lily**, **Aster** and **Sage** (default: Basil).
 
 Era v6 is a release candidate and has not been published yet.
 
@@ -31,10 +31,10 @@ Era v6 was fine-tuned on about 4.1 hours of cleaned Tanzanian Swahili: conversat
 
 | Voice | Gender | Type | Default speed |
 |---|---|---|---:|
-| `jasmine` (default) | male | single speaker | 1.08 |
+| `basil` (default) | male | single speaker | 1.08 |
 | `lily` | female | single speaker | 1.08 |
-| `magnolia` | male | single speaker | 0.95 |
-| `gardenia` | male | blend of speakers | 1.08 |
+| `aster` | male | single speaker | 0.95 |
+| `sage` | male | blend of speakers | 1.08 |
 
 The v6 voice files are in [`voices/v6/`](voices/v6/). Each folder has the cached `voice.mtv` encoding, the reference transcript and metadata. The reference recordings themselves come from private podcast audio and are not included. The earlier v5 voices Asha, Baraka and Juma remain in [`voices/`](voices/).
 
