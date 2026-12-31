@@ -1,0 +1,326 @@
+{
+  "schema_version": 2,
+  "language": "sw",
+  "default_voice": "jasmine",
+  "inference_settings": {
+    "steps": 6,
+    "temp": 0.35,
+    "voice": 0.6,
+    "text": 1.3
+  },
+  "voices": [
+    {
+      "id": "jasmine",
+      "name": "Jasmine",
+      "dir": "jasmine",
+      "gender": "male",
+      "kind": "original",
+      "source": "podcast_chahali",
+      "reference_passed": true,
+      "reference_metrics": {
+        "clip_id": "chahali_4c0f69620f_0063",
+        "kind": "natural",
+        "utmos": 3.69,
+        "f0_std_st": 3.71,
+        "asr_cer": 0.0169,
+        "retranscribed": false,
+        "duration_s": 8.757,
+        "snr_db": 26.54,
+        "max_internal_pause_ms": 330,
+        "failed_gates": []
+      },
+      "speaker_id": "chahali_e38_spk000",
+      "license": "All rights reserved (creator/broadcaster) - private use",
+      "ref_wav": "ref.wav",
+      "ref_txt": "ref.txt",
+      "voice_file": "voice.mtv",
+      "recommended_seed": 42,
+      "f0_median_hz": 150.8,
+      "default_speed": 1.08,
+      "description": "Expressive Tanzanian male podcast voice (podcast_chahali)",
+      "selection_stats": {
+        "clip_count": 131,
+        "mean_utmos": 3.253,
+        "mean_f0_std_st": 2.488,
+        "composite": 3.9929,
+        "median_top_clip_score": 3.9929,
+        "qualifying_clips": 1,
+        "ref_id": "chahali_4c0f69620f_0063",
+        "duration_s": 6.307,
+        "compressed_pauses": 0,
+        "max_internal_pause_ms": 320
+      },
+      "passed": true,
+      "failure_reason": null,
+      "voice_file_backbone_sha256": "c98b08e039c014d8f3cd69b07ee89f6dd4f6c12fceaeccc0ccffe9c69e65133d",
+      "utmos": 3.874,
+      "mms_cer": 0.0,
+      "f0_std_st": 3.3197
+    },
+    {
+      "id": "lily",
+      "name": "Lily",
+      "dir": "lily",
+      "gender": "female",
+      "kind": "original",
+      "source": "podcast_nukta",
+      "reference_passed": true,
+      "reference_metrics": {
+        "clip_id": "nukta_6279957777_0109",
+        "kind": "natural",
+        "utmos": 3.501,
+        "f0_std_st": 4.161,
+        "asr_cer": 0.0132,
+        "retranscribed": false,
+        "duration_s": 7.633,
+        "snr_db": 32.33,
+        "max_internal_pause_ms": 330,
+        "failed_gates": []
+      },
+      "speaker_id": "nukta_e38_spk000",
+      "license": "All rights reserved (creator/broadcaster) - private use",
+      "ref_wav": "ref.wav",
+      "ref_txt": "ref.txt",
+      "voice_file": "voice.mtv",
+      "recommended_seed": 42,
+      "f0_median_hz": 169.7,
+      "default_speed": 1.08,
+      "description": "Expressive Tanzanian female podcast voice (podcast_nukta)",
+      "selection_stats": {
+        "clip_count": 3,
+        "mean_utmos": 3.833,
+        "mean_f0_std_st": 2.631,
+        "composite": 4.3149,
+        "median_top_clip_score": null,
+        "qualifying_clips": 0,
+        "ref_id": "nukta_6279957777_0109",
+        "duration_s": 2.84,
+        "compressed_pauses": 0,
+        "max_internal_pause_ms": 210
+      },
+      "passed": true,
+      "failure_reason": null,
+      "voice_file_backbone_sha256": "c98b08e039c014d8f3cd69b07ee89f6dd4f6c12fceaeccc0ccffe9c69e65133d",
+      "utmos": 4.2407,
+      "mms_cer": 0.0046,
+      "f0_std_st": 2.6327
+    },
+    {
+      "id": "magnolia",
+      "name": "Magnolia",
+      "dir": "magnolia",
+      "gender": "male",
+      "kind": "original",
+      "source": "podcast_impact_millions",
+      "reference_passed": true,
+      "reference_metrics": {
+        "clip_id": "impact_millions_120fd41f80_0214",
+        "kind": "natural",
+        "utmos": 3.787,
+        "f0_std_st": 3.291,
+        "asr_cer": 0.0,
+        "retranscribed": false,
+        "duration_s": 8.37,
+        "snr_db": 27.8,
+        "max_internal_pause_ms": 190,
+        "failed_gates": []
+      },
+      "speaker_id": "impact_millions_e38_spk000",
+      "license": "All rights reserved (creator/broadcaster) - private use",
+      "ref_wav": "ref.wav",
+      "ref_txt": "ref.txt",
+      "voice_file": "voice.mtv",
+      "recommended_seed": 42,
+      "f0_median_hz": 141.0,
+      "default_speed": 0.95,
+      "description": "Expressive Tanzanian male podcast voice (podcast_impact_millions)",
+      "selection_stats": {
+        "clip_count": 5,
+        "mean_utmos": 3.613,
+        "mean_f0_std_st": 3.421,
+        "composite": 4.2224,
+        "median_top_clip_score": null,
+        "qualifying_clips": 0,
+        "ref_id": "impact_millions_120fd41f80_0214",
+        "duration_s": 5.36,
+        "compressed_pauses": 0,
+        "max_internal_pause_ms": 310
+      },
+      "passed": true,
+      "failure_reason": null,
+      "voice_file_backbone_sha256": "c98b08e039c014d8f3cd69b07ee89f6dd4f6c12fceaeccc0ccffe9c69e65133d",
+      "utmos": 4.1693,
+      "mms_cer": 0.0,
+      "f0_std_st": 2.4763
+    },
+    {
+      "id": "gardenia",
+      "name": "Gardenia",
+      "dir": "gardenia",
+      "gender": "male",
+      "kind": "blended",
+      "source": "blend of Tanzanian podcast speakers",
+      "speaker_id": null,
+      "license": [
+        "All rights reserved (creator/broadcaster) - private use"
+      ],
+      "ref_wav": "ref.wav",
+      "ref_txt": "ref.txt",
+      "voice_file": "voice.mtv",
+      "recommended_seed": 42,
+      "default_speed": 1.08,
+      "description": "Blended Tanzanian male voice built from 3 podcast speakers; not a real person",
+      "blend": {
+        "method": "DTW-aligned weighted average of MTV1 reference latent sequences, latent-space pitch shift, synthesize new reference, re-encode",
+        "sources": [
+          "chanzo_spk000",
+          "nukta_spk000",
+          "chanzo_spk005"
+        ],
+        "source_is_original_preset_speaker": [
+          false,
+          false,
+          false
+        ],
+        "reused_original_speakers": false,
+        "anchor": "chanzo_spk000",
+        "source_ref_f0_hz": [
+          106.9,
+          127.1,
+          120.0
+        ],
+        "source_set_reason": "final v6 re-blend 1",
+        "n_attempts": 3,
+        "weights": [
+          0.5,
+          0.25,
+          0.25
+        ],
+        "shift_semitones": -1.5,
+        "shift_space": "voice-encoder latent (direction estimated from +/-2 st pitch-shifted source refs)",
+        "passed": true,
+        "similarity": {
+          "max_similarity": 0.4339,
+          "nearest_speaker": "cv27_spk_0010",
+          "threshold": 0.45,
+          "to_sources": {
+            "chanzo_spk000": 0.3551,
+            "nukta_spk000": 0.3317,
+            "chanzo_spk005": 0.3291
+          },
+          "to_original_preset_speakers": {
+            "chahali_e38_spk000": 0.2589,
+            "impact_millions_e38_spk000": 0.2704,
+            "nukta_e38_spk000": 0.1444
+          },
+          "top5_all_speakers": {
+            "cv27_spk_0010": 0.4339,
+            "chanzo_spk000": 0.3551,
+            "cv27_spk_0020": 0.3435,
+            "nukta_spk000": 0.3317,
+            "cv27_spk_0007": 0.3309
+          }
+        },
+        "quality": {
+          "utmos": 3.916,
+          "mms_cer_pct": 0.0,
+          "original_voices_utmos": 4.085166666666667,
+          "original_voices_mms_cer_pct": 0.45999999999999996
+        },
+        "ref_trim": {
+          "duration_s": 7.922,
+          "compressed_pauses": 1,
+          "max_internal_pause_ms": 240
+        },
+        "attempts": [
+          {
+            "source_set": 0,
+            "gender": "male",
+            "sources": [
+              "chanzo_spk000",
+              "nukta_spk000",
+              "chanzo_spk005"
+            ],
+            "anchor": "chanzo_spk000",
+            "weights": [
+              0.5,
+              0.25,
+              0.25
+            ],
+            "shift_semitones": -1.0,
+            "median_f0_hz": 173.2,
+            "gender_ok": false,
+            "sim_to_original_voice_refs": 0.2731,
+            "sim_to_other_blends": 0.2428,
+            "max_similarity": 0.4337,
+            "nearest_speaker": "chanzo_spk000",
+            "utmos": 4.1325,
+            "mms_cer_pct": 0.0,
+            "silent": 0,
+            "passed": false
+          },
+          {
+            "source_set": 0,
+            "gender": "male",
+            "sources": [
+              "chanzo_spk000",
+              "nukta_spk000",
+              "chanzo_spk005"
+            ],
+            "anchor": "chanzo_spk000",
+            "weights": [
+              0.5,
+              0.25,
+              0.25
+            ],
+            "shift_semitones": 1.5,
+            "median_f0_hz": 110.8,
+            "gender_ok": true,
+            "sim_to_original_voice_refs": 0.2872,
+            "sim_to_other_blends": 0.301,
+            "max_similarity": 0.4506,
+            "nearest_speaker": "chanzo_spk005",
+            "utmos": 4.0255,
+            "mms_cer_pct": 0.0,
+            "silent": 0,
+            "passed": false
+          },
+          {
+            "source_set": 0,
+            "gender": "male",
+            "sources": [
+              "chanzo_spk000",
+              "nukta_spk000",
+              "chanzo_spk005"
+            ],
+            "anchor": "chanzo_spk000",
+            "weights": [
+              0.5,
+              0.25,
+              0.25
+            ],
+            "shift_semitones": -1.5,
+            "median_f0_hz": 136.1,
+            "gender_ok": true,
+            "sim_to_original_voice_refs": 0.169,
+            "sim_to_other_blends": 0.2805,
+            "max_similarity": 0.4339,
+            "nearest_speaker": "cv27_spk_0010",
+            "utmos": 3.916,
+            "mms_cer_pct": 0.0,
+            "silent": 0,
+            "passed": true
+          }
+        ]
+      },
+      "passed": true,
+      "failure_reason": null,
+      "voice_file_backbone_sha256": "c98b08e039c014d8f3cd69b07ee89f6dd4f6c12fceaeccc0ccffe9c69e65133d",
+      "utmos": 4.0247,
+      "mms_cer": 0.0,
+      "f0_std_st": 2.162
+    }
+  ],
+  "model": "Era v6 8-bit (v6r2_v5init_lr5e-5@400)",
+  "decision": "promote"
+}
